@@ -46,7 +46,7 @@ var require_promises = __commonJS({
   }
 });
 
-// node_modules/onnxruntime-common/dist/esm/index.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/index.js
 var esm_exports = {};
 __export(esm_exports, {
   InferenceSession: () => InferenceSession2,
@@ -58,7 +58,7 @@ __export(esm_exports, {
   registerBackend: () => registerBackend
 });
 
-// node_modules/onnxruntime-common/dist/esm/backend-impl.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/backend-impl.js
 var backends = /* @__PURE__ */ new Map();
 var backendsSortedByPriority = [];
 var registerBackend = (name, backend, priority) => {
@@ -161,10 +161,10 @@ var resolveBackendAndExecutionProviders = async (options) => {
   ];
 };
 
-// node_modules/onnxruntime-common/dist/esm/version.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/version.js
 var version = "1.21.0";
 
-// node_modules/onnxruntime-common/dist/esm/env-impl.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/env-impl.js
 var logLevelValue = "warning";
 var env = {
   wasm: {},
@@ -186,10 +186,10 @@ var env = {
 };
 Object.defineProperty(env, "logLevel", { enumerable: true });
 
-// node_modules/onnxruntime-common/dist/esm/env.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/env.js
 var env2 = env;
 
-// node_modules/onnxruntime-common/dist/esm/tensor-conversion-impl.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/tensor-conversion-impl.js
 var tensorToDataURL = (tensor, options) => {
   const canvas = typeof document !== "undefined" ? document.createElement("canvas") : new OffscreenCanvas(1, 1);
   canvas.width = tensor.dims[3];
@@ -348,7 +348,7 @@ var tensorToImageData = (tensor, options) => {
   return image;
 };
 
-// node_modules/onnxruntime-common/dist/esm/tensor-factory-impl.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/tensor-factory-impl.js
 var bufferToTensor = (buffer, options) => {
   if (buffer === void 0) {
     throw new Error("Image buffer must be defined");
@@ -557,7 +557,7 @@ var tensorFromMLTensor = (mlTensor, options) => {
 };
 var tensorFromPinnedBuffer = (type, buffer, dims) => new Tensor({ location: "cpu-pinned", type, data: buffer, dims: dims ?? [buffer.length] });
 
-// node_modules/onnxruntime-common/dist/esm/tensor-impl-type-mapping.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/tensor-impl-type-mapping.js
 var NUMERIC_TENSOR_TYPE_TO_TYPEDARRAY_MAP = /* @__PURE__ */ new Map([
   ["float32", Float32Array],
   ["uint8", Uint8Array],
@@ -606,7 +606,7 @@ var checkTypedArray = () => {
   }
 };
 
-// node_modules/onnxruntime-common/dist/esm/tensor-utils-impl.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/tensor-utils-impl.js
 var calculateSize = (dims) => {
   let size = 1;
   for (let i3 = 0; i3 < dims.length; i3++) {
@@ -658,7 +658,7 @@ var tensorReshape = (tensor, dims) => {
   }
 };
 
-// node_modules/onnxruntime-common/dist/esm/tensor-impl.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/tensor-impl.js
 var Tensor = class {
   /**
    * implementation.
@@ -925,10 +925,10 @@ var Tensor = class {
   }
 };
 
-// node_modules/onnxruntime-common/dist/esm/tensor.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/tensor.js
 var Tensor2 = Tensor;
 
-// node_modules/onnxruntime-common/dist/esm/trace.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/trace.js
 var TRACE = (deviceType, label) => {
   if (typeof env.trace === "undefined" ? !env.wasm.trace : !env.trace) {
     return;
@@ -965,7 +965,7 @@ var TRACE_FUNC_END = (extraMsg) => {
   TRACE_FUNC("END", extraMsg);
 };
 
-// node_modules/onnxruntime-common/dist/esm/inference-session-impl.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/inference-session-impl.js
 var InferenceSession = class _InferenceSession {
   constructor(handler) {
     this.handler = handler;
@@ -1133,10 +1133,10 @@ var InferenceSession = class _InferenceSession {
   }
 };
 
-// node_modules/onnxruntime-common/dist/esm/inference-session.js
+// pulso_device/node_modules/onnxruntime-common/dist/esm/inference-session.js
 var InferenceSession2 = InferenceSession;
 
-// node_modules/onnxruntime-web/dist/ort.bundle.min.mjs
+// pulso_device/node_modules/onnxruntime-web/dist/ort.bundle.min.mjs
 var ort_bundle_min_exports = {};
 __export(ort_bundle_min_exports, {
   InferenceSession: () => Gp,
@@ -11250,7 +11250,7 @@ var IS = Nn;
 }
 Object.defineProperty(ge.versions, "web", { value: _a, enumerable: true });
 
-// node_modules/@huggingface/transformers/dist/transformers.web.js
+// pulso_device/node_modules/@huggingface/transformers/dist/transformers.web.js
 var __webpack_modules__ = {
   /***/
   "onnxruntime-common": (
@@ -47990,7 +47990,7 @@ var __webpack_exports__window_function = __webpack_exports__.window_function;
 var __webpack_exports__zeros = __webpack_exports__.zeros;
 var __webpack_exports__zeros_like = __webpack_exports__.zeros_like;
 
-// node_modules/phonemizer/dist/phonemizer.js
+// pulso_device/node_modules/phonemizer/dist/phonemizer.js
 var A = void 0 !== A ? A : {};
 A.expectedDataFileDownloads || (A.expectedDataFileDownloads = 0);
 var e = "function" == typeof importScripts;
@@ -66235,7 +66235,7 @@ var ce2 = async (A3, e2 = "en-us") => {
   return g3.set_voice(e2), g3.synthesize_ipa(A3).ipa?.split("\n").filter(((A4) => A4.length > 0)) ?? [];
 };
 
-// node_modules/kokoro-js/dist/kokoro.js
+// pulso_device/node_modules/kokoro-js/dist/kokoro.js
 var import_path = __toESM(require_path(), 1);
 var import_promises = __toESM(require_promises(), 1);
 function o2(e2) {
@@ -66479,7 +66479,7 @@ var M3 = class _M {
   }
 };
 
-// node_modules/espeak-ng/dist/espeak-ng.js
+// pulso_device/node_modules/espeak-ng/dist/espeak-ng.js
 var ESpeakNG = (() => {
   var _scriptDir = import.meta.url;
   return (async function(moduleArg = {}) {
@@ -70814,7 +70814,7 @@ var ESpeakNG = (() => {
 })();
 var espeak_ng_default = ESpeakNG;
 
-// voice-worker.js
+// pulso_device/voice-worker.js
 __webpack_exports__env.allowLocalModels = false;
 __webpack_exports__env.backends.onnx.wasm.numThreads = 1;
 __webpack_exports__env.backends.onnx.wasm.wasmPaths = new URL("./vendor/", self.location.href).href;
@@ -70838,17 +70838,24 @@ self.onmessage = async ({ data }) => {
     const tts = await getModel();
     const es2 = await espeak_ng_default({
       locateFile: (name) => new URL("./vendor/" + name, self.location.href).href,
-      arguments: ["--phonout", "generated", '--sep=""', "-q", "-b=1", "--ipa=3", "-v", "es", text]
+      // eSpeak expects the short -b option and its value as separate arguments.
+      arguments: ["--phonout", "generated", '--sep=""', "-q", "-b", "1", "--ipa=3", "-v", "es", text]
     });
     const phonemes = es2.FS.readFile("generated", { encoding: "utf8" }).trim();
     if (!phonemes) throw Error("No se pudo pronunciar el texto.");
-    const words = phonemes.match(/\S+/g) || [], chunks = [];
+    const marks = text.match(/[,.!?;:…]+/g) || [];
+    const phrases = phonemes.split(/\n+/).map((p3) => p3.trim()).filter(Boolean);
+    const chunks = [];
     let line = "";
-    for (const word of words) {
-      if (line && (line + " " + word).length > 140) {
-        chunks.push(line);
-        line = word;
-      } else line = line ? line + " " + word : word;
+    for (let i3 = 0; i3 < phrases.length; i3++) {
+      const mark = marks[i3] || (i3 === phrases.length - 1 ? "." : ",");
+      const ending = mark.includes("?") ? "?" : mark.includes("!") ? "!" : mark.includes(".") || mark.includes("\u2026") ? "." : ",";
+      for (const word of (phrases[i3] + ending).split(/\s+/)) {
+        if (line && (line + " " + word).length > 140) {
+          chunks.push(line);
+          line = word;
+        } else line = line ? line + " " + word : word;
+      }
     }
     if (line) chunks.push(line);
     const parts = [];
@@ -70856,7 +70863,7 @@ self.onmessage = async ({ data }) => {
     for (let n2 = 0; n2 < chunks.length; n2++) {
       self.postMessage({ type: "progress", text: "Generando narraci\xF3n " + (n2 + 1) + " de " + chunks.length + "\u2026" });
       const ids = tts.tokenizer(chunks[n2], { truncation: true }).input_ids;
-      const audio = await tts.generate_from_ids(ids, { voice, speed: 1 });
+      const audio = await tts.generate_from_ids(ids, { voice, speed: 1.02 });
       const samples = audio.audio;
       rate = audio.sampling_rate || 24e3;
       parts.push(samples);
