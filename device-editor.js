@@ -4,10 +4,11 @@ function renderVideoEditor(c) {
   if(!dSettings.brand)dSettings.brand=state.brand.name;
   const s=dSettings;
   c.innerHTML='<div class="eyebrow">PROCESAMIENTO EN TU DISPOSITIVO</div><h1>Editor de video</h1>'+
-    '<p class="lead">Armá un video vertical con tus clips. La edición y la voz se procesan en este dispositivo.</p>'+
-    '<div class="panel"><h2>1. Tus clips</h2><label class="file-pick" style="margin-top:12px">Agregar videos<input id="dFiles" type="file" accept="video/*,.mov,.mp4" multiple></label>'+
-    '<p class="note">Hasta 8 clips y 45 segundos de montaje. El audio original se silencia.</p>'+
-    '<div class="edit-clips">'+(dClips.length?dClips.map(dClipHTML).join(''):'<div class="empty">Elegí videos de tu celular.</div>')+'</div></div>'+
+    '<p class="lead">Creá un video vertical con fotos y videos. El montaje y la voz se procesan en este dispositivo.</p>'+
+    '<div class="panel"><h2>1. Tus fotos y videos</h2><label class="file-pick" style="margin-top:12px">Agregar fotos o videos<input id="dFiles" type="file" accept="image/*,video/*,.mov,.mp4" multiple></label>'+
+    '<p class="note">Hasta 8 archivos y 45 segundos. Las fotos tienen movimiento suave y el audio original se silencia.</p>'+
+    '<button class="secondary" data-device="auto" '+(!dClips.length?'disabled':'')+'>Organizar automáticamente</button>'+
+    '<div class="edit-clips">'+(dClips.length?dClips.map(dClipHTML).join(''):'<div class="empty">Elegí fotos o videos de tu celular.</div>')+'</div></div>'+
     '<div class="panel fields"><h2>2. Diseño</h2>'+
     '<label>Marca<input data-dset="brand" value="'+esc(s.brand)+'"></label>'+
     '<label>Texto de cierre (opcional)<input data-dset="closing" value="'+esc(s.closing)+'" maxlength="70"></label>'+
@@ -24,12 +25,12 @@ function renderVideoEditor(c) {
     '<button class="primary" style="margin-top:14px" data-device="export" '+(dBusy?'disabled':'')+'>Exportar video</button><p class="note" id="dStatus" role="status"></p></div>';
 }
 function dClipHTML(c,n) {
-  return '<article class="clip-card"><div class="clip-preview"><video src="'+c.url+'" controls playsinline preload="metadata"></video></div>'+
-    '<div class="clip-fields fields"><strong>Clip '+(n+1)+' · '+esc(c.file.name)+'</strong>'+
+  return '<article class="clip-card"><div class="clip-preview">'+(c.kind==='image'?'<img src="'+c.url+'" alt="Vista previa" style="display:block;width:100%;aspect-ratio:9/16;object-fit:contain">':'<video src="'+c.url+'" controls playsinline preload="metadata"></video>')+'</div>'+
+    '<div class="clip-fields fields"><strong>'+(c.kind==='image'?'Foto ':'Video ')+(n+1)+' · '+esc(c.file.name)+'</strong>'+
     '<label>Sección<input data-dclip="'+c.id+'" data-key="label" value="'+esc(c.label)+'" maxlength="23"></label>'+
     '<label>Título grande<input data-dclip="'+c.id+'" data-key="headline" value="'+esc(c.headline)+'" maxlength="75"></label>'+
     '<label>Texto secundario<input data-dclip="'+c.id+'" data-key="subtitle" value="'+esc(c.subtitle)+'" maxlength="80"></label>'+
-    '<div class="row"><label>Inicio (s)<input type="number" min="0" step=".1" data-dclip="'+c.id+'" data-key="start" value="'+c.start+'"></label>'+
+    '<div class="row">'+(c.kind==='image'?'':'<label>Inicio (s)<input type="number" min="0" step=".1" data-dclip="'+c.id+'" data-key="start" value="'+c.start+'"></label>')+
     '<label>Duración (s)<input type="number" min=".2" step=".1" data-dclip="'+c.id+'" data-key="duration" value="'+c.duration+'"></label></div>'+
     '<div class="row"><button class="secondary" data-device="up" data-id="'+c.id+'" '+(!n?'disabled':'')+'>↑</button>'+
     '<button class="secondary" data-device="down" data-id="'+c.id+'" '+(n===dClips.length-1?'disabled':'')+'>↓</button>'+
@@ -51,6 +52,7 @@ async function dVideo(url) {
   return v;
 }
 async function dPrepare(c) {
+  if(c.kind==='image') {const img=new Image();img.src=c.url;await img.decode();return img;}
   const v=await dVideo(c.url);
   try {
     if(c.start>0){const seek=dEvent(v,'seeked');v.currentTime=c.start;await seek;}
@@ -59,19 +61,39 @@ async function dPrepare(c) {
     return v;
   } catch(err) {v.removeAttribute('src');v.load();throw err;}
 }
-function dReleaseVideo(v) {v.pause();v.removeAttribute('src');v.load();}
+function dReleaseVideo(v) {if(v instanceof HTMLVideoElement){v.pause();v.removeAttribute('src');v.load();}}
+function dAutoMontage() {
+  if(!dClips.length)return;
+  const available=45-(dSettings.closing?3:0);
+  const caps=dClips.map(c=>c.kind==='image'?available:Math.floor(Math.max(0,c.length-c.start)*10)/10);
+  const target=Math.min(available,Math.max(dClips.length*4,dVoice?Math.ceil((dVoice.duration+.5-(dSettings.closing?3:0))*10)/10:0));
+  const times=dClips.map((c,i)=>Math.min(2,caps[i]));
+  let remaining=Math.max(0,Math.floor((target-times.reduce((a,b)=>a+b,0))*10+.001));
+  while(remaining>0){
+    let changed=false;
+    for(let i=0;i<times.length && remaining>0;i++){
+      if(times[i]+.0999<=caps[i]){times[i]=Math.round((times[i]+.1)*10)/10;remaining--;changed=true;}
+    }
+    if(!changed)break;
+  }
+  dClips.forEach((c,i)=>c.duration=times[i]);
+  if(dVoice && times.reduce((a,b)=>a+b,0)+(dSettings.closing?3:0)<dVoice.duration)toast('Faltan imágenes o videos para cubrir toda la narración.');
+}
 async function dAddFiles(files) {
+  if(files.length>8-dClips.length)toast('Se admiten hasta 8 archivos.');
   for(const file of [...files].slice(0,8-dClips.length)) {
     const url=URL.createObjectURL(file);
     try {
-      const v=await dVideo(url),duration=v.duration;
+      const kind=file.type.startsWith('image/')?'image':'video';
+      let duration=45;
+      if(kind==='image'){const img=new Image();img.src=url;await img.decode();}
+      else {const v=await dVideo(url);duration=v.duration;dReleaseVideo(v);}
       if(!Number.isFinite(duration)||duration<=0)throw Error('Duración inválida.');
       const name=file.name.replace(/\.[^.]+$/,'').replace(/[_-]/g,' ').slice(0,23);
-      dClips.push({id:uid(),file,url,label:name,headline:name,subtitle:'',start:0,duration:Math.max(.2,Math.floor(Math.min(duration,6)*10)/10),length:duration});
-      v.removeAttribute('src');v.load();
-    }catch(err){URL.revokeObjectURL(url);toast(err.message);}
+      dClips.push({id:uid(),file,url,kind,label:name,headline:name,subtitle:'',start:0,duration:Math.max(.2,Math.floor(Math.min(duration,4)*10)/10),length:duration});
+    }catch(err){URL.revokeObjectURL(url);toast('No se pudo leer '+file.name);}
   }
-  dRefresh();
+  dAutoMontage();dRefresh();
 }
 function dClearVoice(){if(dVoice)URL.revokeObjectURL(dVoice.url);dVoice=null;}
 function dWav(samples,rate) {
@@ -97,6 +119,7 @@ async function dGenerateVoice() {
     });
     dClearVoice();const blob=dWav(data.samples,data.rate);
     dVoice={samples:data.samples,rate:data.rate,duration:data.samples.length/data.rate,url:URL.createObjectURL(blob)};
+    dAutoMontage();
     toast('Voz lista');
   }finally{dWorker?.terminate();dWorker=null;dBusy=false;dRefresh();}
 }
@@ -113,11 +136,12 @@ function dLines(ctx,text,width,max=4) {
   }
   if(line)lines.push(line);return lines.slice(0,max);
 }
-function dFrame(ctx,canvas,video,clip,progress,index,count,closing=false) {
+function dFrame(ctx,canvas,video,clip,progress,index,count,closing=false,local=0) {
   const W=1080,H=1920,s=dSettings;
   ctx.save();ctx.scale(canvas.width/W,canvas.height/H);ctx.fillStyle='#181a22';ctx.fillRect(0,0,W,H);
-  if(!closing && video && video.videoWidth) {
-    const scale=Math.max(W/video.videoWidth,H/video.videoHeight),w=video.videoWidth*scale,h=video.videoHeight*scale;
+  if(!closing && video && (video.videoWidth || video.naturalWidth)) {
+    const mw=video.videoWidth||video.naturalWidth,mh=video.videoHeight||video.naturalHeight;
+    const scale=Math.max(W/mw,H/mh)*(clip.kind==='image'?1+Math.min(1,local)*.08:1),w=mw*scale,h=mh*scale;
     ctx.drawImage(video,(W-w)/2,(H-h)/2,w,h);
     const g=ctx.createLinearGradient(0,0,0,H);
     g.addColorStop(0,'rgba(15,10,24,.74)');g.addColorStop(.28,'rgba(15,10,24,0)');
@@ -172,7 +196,8 @@ async function dExport() {
     stream=canvas.captureStream(25);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
     rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:3000000});const pieces=[];
     const finished=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)pieces.push(e.data);};rec.onstop=resolve;rec.onerror=()=>reject(Error('Falló la exportación.'));});
-    await current.play();dFrame(ctx,canvas,current,dClips[0],0,0,dClips.length+(s.closing?1:0));
+    if(dClips[0].kind!=='image')await current.play();
+    dFrame(ctx,canvas,current,dClips[0],0,0,dClips.length+(s.closing?1:0));
     rec.start();
     if(sound){const src=audio.createBufferSource();src.buffer=sound;src.connect(dest);src.start();}
     if(s.music)makeMusic(audio,dest,total);
@@ -184,7 +209,7 @@ async function dExport() {
       await new Promise(resolve=>{
         function frame(now) {
           const local=Math.min(clip.duration,(now-start)/1000),p=(elapsed+local)/total;
-          dFrame(ctx,canvas,v,clip,p,n,dClips.length+(s.closing?1:0));
+          dFrame(ctx,canvas,v,clip,p,n,dClips.length+(s.closing?1:0),false,local/clip.duration);
           dStatus('Exportando… '+Math.round(p*100)+'%');
           if(local<clip.duration)requestAnimationFrame(frame);else resolve();
         }
@@ -193,7 +218,7 @@ async function dExport() {
       dReleaseVideo(v);vids=vids.filter(x=>x!==v);elapsed+=clip.duration;
       if(next) {
         const prepared=await next;if(prepared.error)throw prepared.error;
-        current=prepared.video;vids.push(current);await current.play();
+        current=prepared.video;vids.push(current);if(dClips[n+1].kind!=='image')await current.play();
       }
     }
     if(s.closing) {
@@ -229,6 +254,7 @@ document.addEventListener('change',async e=>{
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-device]');if(!b)return;
   const action=b.dataset.device,n=dClips.findIndex(c=>c.id===b.dataset.id);
+  if(action==='auto'){dAutoMontage();dRefresh();toast('Montaje organizado');return;}
   if(action==='remove' && n>=0){URL.revokeObjectURL(dClips[n].url);dClips.splice(n,1);dRefresh();return;}
   if(action==='up' && n>0){[dClips[n-1],dClips[n]]=[dClips[n],dClips[n-1]];dRefresh();return;}
   if(action==='down' && n>=0 && n<dClips.length-1){[dClips[n+1],dClips[n]]=[dClips[n],dClips[n+1]];dRefresh();return;}
