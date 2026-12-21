@@ -1,5 +1,5 @@
 let dClips=[],dAudio=null,dVoice=null,dWorker=null,dBusy=false;
-const dSettings={brand:'',closing:'',accent:'#36d8eb',voice:'ef_dora',script:'',narration:'ai',quality:'720',music:false};
+const dSettings={brand:'',closing:'',accent:'#36d8eb',voice:'ef_dora',script:'',narration:'piper',quality:'720',music:false};
 function renderVideoEditor(c) {
   if(!dSettings.brand)dSettings.brand=state.brand.name;
   const s=dSettings;
@@ -14,12 +14,16 @@ function renderVideoEditor(c) {
     '<label>Texto de cierre (opcional)<input data-dset="closing" value="'+esc(s.closing)+'" maxlength="70"></label>'+
     '<label>Color de acento<input type="color" data-dset="accent" value="'+esc(s.accent)+'"></label>'+
     '<label>Resolución<select data-dset="quality"><option value="540" '+(s.quality==='540'?'selected':'')+'>540 × 960 · más liviano</option><option value="720" '+(s.quality==='720'?'selected':'')+'>720 × 1280</option></select></label></div>'+
-    '<div class="panel fields"><h2>3. Narración</h2><label>Fuente<select data-dset="narration">'+[['ai','Voz IA local'],['file','Mi archivo de audio'],['none','Sin narración']].map(([v,t])=>'<option value="'+v+'" '+(s.narration===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
+    '<div class="panel fields"><h2>3. Narración</h2><label>Fuente<select data-dset="narration">'+[['piper','Piper · gratis, español mexicano'],['ai','Kokoro · voz IA local'],['file','Mi archivo de audio'],['none','Sin narración']].map(([v,t])=>'<option value="'+v+'" '+(s.narration===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
     (s.narration==='ai'?'<label>Voz en español<select data-dset="voice">'+[['ef_dora','Dora'],['em_alex','Alex'],['em_santa','Santa']].map(([v,t])=>'<option value="'+v+'" '+(s.voice===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
       '<label>Guion del narrador<textarea data-dset="script" maxlength="1200">'+esc(s.script)+'</textarea></label>'+
       '<button class="secondary" data-device="voice" '+(dBusy?'disabled':'')+'>✦ Generar voz IA</button>'+
       (dVoice?'<audio controls src="'+dVoice.url+'" style="width:100%"></audio><p class="note">Narración lista · '+dVoice.duration.toFixed(1)+' s</p>':'')+
       '<p class="note">La primera vez se descarga el modelo de voz. Puede tardar y consumir bastante memoria y datos.</p>':
+      s.narration==='piper'?'<label>Guion del narrador<textarea data-dset="script" maxlength="1200">'+esc(s.script)+'</textarea></label>'+
+      '<button class="secondary" data-device="voice" '+(dBusy?'disabled':'')+'>Generar voz Piper</button>'+
+      (dVoice?'<audio controls src="'+dVoice.url+'" style="width:100%"></audio><p class="note">Narración lista · '+dVoice.duration.toFixed(1)+' s</p>':'')+
+      '<p class="note">La primera vez se descarga la voz desde Hugging Face. Después puede quedar guardada en el navegador. Voz Claude de Piper, español mexicano. <a href="https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_MX/claude/high/MODEL_CARD" target="_blank" rel="noopener">Créditos y licencia</a>.</p>':
       s.narration==='file'?'<label>Audio de narración<input id="dAudio" type="file" accept="audio/*"></label><p class="note">'+(dAudio?esc(dAudio.name):'Elegí un audio.')+'</p>':'')+
     '</div><div class="panel"><h2>4. Exportar</h2><label style="margin-top:12px"><span><input type="checkbox" data-dset="music" style="width:auto" '+(s.music?'checked':'')+'> Agregar música instrumental</span></label><p class="lead">Mantené esta pestaña visible durante la exportación. El formato depende del navegador.</p>'+
     '<button class="primary" style="margin-top:14px" data-device="export" '+(dBusy?'disabled':'')+'>Exportar video</button><p class="note" id="dStatus" role="status"></p></div>';
@@ -111,7 +115,7 @@ async function dGenerateVoice() {
   if(!globalThis.Worker)return toast('Este navegador no admite el modelo de voz.');
   dBusy=true;dStatus('Iniciando voz IA…');const button=$('[data-device=voice]');if(button)button.disabled=true;
   try {
-    dWorker=new Worker(new URL('./voice-worker.js?v=5',document.baseURI),{type:'module'});
+    dWorker=new Worker(new URL(dSettings.narration==='piper'?'./piper-worker.js?v=1':'./voice-worker.js?v=5',document.baseURI),{type:'module'});
     const data=await new Promise((resolve,reject)=>{
       dWorker.onmessage=({data})=>{if(data.type==='progress')dStatus(data.text);else if(data.type==='audio')resolve(data);else if(data.type==='error')reject(Error(data.text));};
       dWorker.onerror=()=>reject(Error('No se pudo iniciar el modelo de voz.'));
@@ -177,14 +181,14 @@ async function dExport() {
   if(!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream)return toast('Este navegador no permite exportar video. Probá Safari o Chrome actualizado.');
   const s=dSettings,total=dClips.reduce((a,c)=>a+c.duration,0)+(s.closing?3:0);
   if(total>45 || dClips.some(c=>c.start<0 || c.duration<.2 || c.start+c.duration>c.length+.1))return toast('Revisá los tiempos. El montaje admite hasta 45 segundos.');
-  if(s.narration==='ai' && !dVoice)return toast('Generá la voz IA primero.');
+  if(['ai','piper'].includes(s.narration) && !dVoice)return toast('Generá la voz IA primero.');
   if(s.narration==='file' && !dAudio)return toast('Elegí el archivo de audio.');
   dBusy=true;const b=$('[data-device=export]');if(b)b.disabled=true;
   let audio,stream,rec,vids=[];
   try {
     audio=new AudioContext();await audio.resume();
     const dest=audio.createMediaStreamDestination();let sound=null;
-    if(s.narration==='ai') {
+    if(['ai','piper'].includes(s.narration)) {
       const buf=audio.createBuffer(1,dVoice.samples.length,dVoice.rate);buf.copyToChannel(dVoice.samples,0);sound=buf;
     } else if(s.narration==='file')sound=await audio.decodeAudioData(await dAudio.arrayBuffer());
     if(sound && sound.duration>total+1)throw Error('La narración dura más que el montaje. Acortá el guion o alargá los clips.');
@@ -241,7 +245,7 @@ document.addEventListener('input',e=>{
   const el=e.target;
   if(el.dataset.dset) {
     dSettings[el.dataset.dset]=el.type==='checkbox'?el.checked:el.value;
-    if(['script','voice'].includes(el.dataset.dset))dClearVoice();
+    if(['script','voice','narration'].includes(el.dataset.dset))dClearVoice();
   }
   if(el.dataset.dclip){const c=dClips.find(x=>x.id===el.dataset.dclip);if(c)c[el.dataset.key]=el.type==='number'?Number(el.value):el.value;}
 });
