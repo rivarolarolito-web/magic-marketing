@@ -70819,6 +70819,15 @@ __webpack_exports__env.allowLocalModels = false;
 __webpack_exports__env.backends.onnx.wasm.numThreads = 1;
 __webpack_exports__env.backends.onnx.wasm.wasmPaths = new URL("./vendor/", self.location.href).href;
 var model;
+function prepareNarration(text) {
+  const parts = text.normalize("NFC").replace(/[¿¡]/gu, "").split(/([,.!?;:…]+)/u);
+  const phrases = [];
+  for (let i3 = 0; i3 < parts.length; i3 += 2) {
+    const words = parts[i3].replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/gu, " ").trim();
+    if (words) phrases.push({ words, pause: /[.!?…]/u.test(parts[i3 + 1] || "") ? 0.28 : 0.14 });
+  }
+  return phrases;
+}
 async function getModel() {
   if (!model) model = M3.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
     dtype: "q8",
@@ -70832,48 +70841,48 @@ async function getModel() {
 self.onmessage = async ({ data }) => {
   try {
     const text = String(data.text || "").trim().slice(0, 1200);
-    if (!text) throw Error("Escrib\xED el guion.");
+    const phrases = prepareNarration(text);
+    if (!phrases.length) throw Error("Escrib\xED palabras en el guion.");
     const voice = ["ef_dora", "em_alex", "em_santa"].includes(data.voice) ? data.voice : "ef_dora";
     self.postMessage({ type: "progress", text: "Preparando la voz en el celular\u2026" });
     const tts = await getModel();
     const es2 = await espeak_ng_default({
       locateFile: (name) => new URL("./vendor/" + name, self.location.href).href,
       // eSpeak expects the short -b option and its value as separate arguments.
-      arguments: ["--phonout", "generated", '--sep=""', "-q", "-b", "1", "--ipa=3", "-v", "es", text]
+      arguments: ["--phonout", "generated", '--sep=""', "-q", "-b", "1", "--ipa=3", "-v", "es", phrases.map((p3) => p3.words).join(", ")]
     });
     const phonemes = es2.FS.readFile("generated", { encoding: "utf8" }).trim();
     if (!phonemes) throw Error("No se pudo pronunciar el texto.");
-    const marks = text.match(/[,.!?;:…]+/g) || [];
-    const phrases = phonemes.split(/\n+/).map((p3) => p3.trim()).filter(Boolean);
+    const lines = phonemes.split(/\n+/).map((p3) => p3.replace(/[^\p{L}\p{M}\sˈˌːˑ]/gu, " ").replace(/\s+/gu, " ").trim()).filter(Boolean);
     const chunks = [];
-    let line = "";
-    for (let i3 = 0; i3 < phrases.length; i3++) {
-      const mark = marks[i3] || (i3 === phrases.length - 1 ? "." : ",");
-      const ending = mark.includes("?") ? "?" : mark.includes("!") ? "!" : mark.includes(".") || mark.includes("\u2026") ? "." : ",";
-      for (const word of (phrases[i3] + ending).split(/\s+/)) {
+    for (let i3 = 0; i3 < lines.length; i3++) {
+      let line = "";
+      for (const word of lines[i3].split(/\s+/u)) {
         if (line && (line + " " + word).length > 140) {
-          chunks.push(line);
+          chunks.push({ text: line, pause: 0 });
           line = word;
         } else line = line ? line + " " + word : word;
       }
+      if (line) chunks.push({ text: line, pause: phrases[i3]?.pause || 0.2 });
     }
-    if (line) chunks.push(line);
+    if (!chunks.length) throw Error("No se pudo pronunciar el guion.");
     const parts = [];
     let length = 0, rate = 24e3;
     for (let n2 = 0; n2 < chunks.length; n2++) {
       self.postMessage({ type: "progress", text: "Generando narraci\xF3n " + (n2 + 1) + " de " + chunks.length + "\u2026" });
-      const ids = tts.tokenizer(chunks[n2], { truncation: true }).input_ids;
+      const ids = tts.tokenizer(chunks[n2].text, { truncation: true }).input_ids;
       const audio = await tts.generate_from_ids(ids, { voice, speed: 1.02 });
       const samples = audio.audio;
       rate = audio.sampling_rate || 24e3;
-      parts.push(samples);
-      length += samples.length + Math.round(rate * 0.12);
+      const pause = Math.round(rate * chunks[n2].pause);
+      parts.push({ samples, pause });
+      length += samples.length + pause;
     }
     const result = new Float32Array(length);
     let at = 0;
     for (const part of parts) {
-      result.set(part, at);
-      at += part.length + Math.round(rate * 0.12);
+      result.set(part.samples, at);
+      at += part.samples.length + part.pause;
     }
     self.postMessage({ type: "audio", samples: result, rate }, [result.buffer]);
   } catch (e2) {
