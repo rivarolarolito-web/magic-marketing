@@ -111,7 +111,7 @@ async function dGenerateVoice() {
   if(!globalThis.Worker)return toast('Este navegador no admite el modelo de voz.');
   dBusy=true;dStatus('Iniciando voz IA…');const button=$('[data-device=voice]');if(button)button.disabled=true;
   try {
-    dWorker=new Worker(new URL('./voice-worker.js?v=4',document.baseURI),{type:'module'});
+    dWorker=new Worker(new URL('./voice-worker.js?v=5',document.baseURI),{type:'module'});
     const data=await new Promise((resolve,reject)=>{
       dWorker.onmessage=({data})=>{if(data.type==='progress')dStatus(data.text);else if(data.type==='audio')resolve(data);else if(data.type==='error')reject(Error(data.text));};
       dWorker.onerror=()=>reject(Error('No se pudo iniciar el modelo de voz.'));

@@ -70814,31 +70814,6 @@ var ESpeakNG = (() => {
 })();
 var espeak_ng_default = ESpeakNG;
 
-// pulso_device/narration-prosody.js
-function applyExpression(samples, kind) {
-  if (samples.length < 2) return samples;
-  let first = 0, last = samples.length - 1;
-  while (first < last && Math.abs(samples[first]) < 0.012) first++;
-  while (last > first && Math.abs(samples[last]) < 0.012) last--;
-  if (last - first < 100) return samples;
-  const smooth = (x2) => {
-    x2 = Math.max(0, Math.min(1, x2));
-    return x2 * x2 * (3 - 2 * x2);
-  };
-  const output = new Float32Array(Math.ceil(samples.length * 1.25));
-  let pos = 0, n2 = 0;
-  while (pos < samples.length - 1 && n2 < output.length) {
-    const t2 = Math.max(0, Math.min(1, (pos - first) / (last - first)));
-    let semitones = -0.45 * t2;
-    if (kind === "question") semitones += 2.8 * smooth((t2 - 0.43) / 0.57);
-    if (kind === "exclamation") semitones = 1.9 * Math.sin(Math.PI * Math.min(1, t2 / 0.9)) - 0.6 * t2;
-    const i3 = Math.floor(pos), f3 = pos - i3;
-    output[n2++] = samples[i3] * (1 - f3) + samples[i3 + 1] * f3;
-    pos += Math.pow(2, semitones / 12);
-  }
-  return output.slice(0, n2);
-}
-
 // pulso_device/voice-worker.js
 __webpack_exports__env.allowLocalModels = false;
 __webpack_exports__env.backends.onnx.wasm.numThreads = 1;
@@ -70850,10 +70825,33 @@ function prepareNarration(text) {
   for (let i3 = 0; i3 < parts.length; i3 += 2) {
     const words = parts[i3].replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/gu, " ").trim();
     const mark = parts[i3 + 1] || "";
-    const kind = mark.includes("?") ? "question" : mark.includes("!") ? "exclamation" : "normal";
-    if (words) phrases.push({ words, kind, pause: /[.!?…]/u.test(mark) ? 0.28 : 0.14 });
+    const ending = mark.includes("?") ? "?" : mark.includes("!") ? "!" : !mark || /[.…]/u.test(mark) ? "." : ",";
+    if (words) phrases.push({ words, ending });
   }
   return phrases;
+}
+function groupPhonemes(phonemes, phrases) {
+  const lines = phonemes.split(/\n+/).map((p3) => p3.replace(/[^\p{L}\p{M}\sˈˌːˑ]/gu, " ").replace(/\s+/gu, " ").trim()).filter(Boolean);
+  const chunks = [];
+  let current = "";
+  const flush = () => {
+    if (current) {
+      chunks.push(current);
+      current = "";
+    }
+  };
+  for (let i3 = 0; i3 < lines.length; i3++) {
+    const ending = phrases[i3]?.ending || ".";
+    const words = lines[i3].split(/\s+/u);
+    for (let j2 = 0; j2 < words.length; j2++) {
+      const word = words[j2] + (j2 === words.length - 1 ? ending : "");
+      if (current && (current + " " + word).length > 200) flush();
+      current = current ? current + " " + word : word;
+    }
+    if (/[.!?]/u.test(ending) && current.length >= 85) flush();
+  }
+  flush();
+  return chunks;
 }
 async function getModel() {
   if (!model) model = M3.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
@@ -70880,28 +70878,17 @@ self.onmessage = async ({ data }) => {
     });
     const phonemes = es2.FS.readFile("generated", { encoding: "utf8" }).trim();
     if (!phonemes) throw Error("No se pudo pronunciar el texto.");
-    const lines = phonemes.split(/\n+/).map((p3) => p3.replace(/[^\p{L}\p{M}\sˈˌːˑ]/gu, " ").replace(/\s+/gu, " ").trim()).filter(Boolean);
-    const chunks = [];
-    for (let i3 = 0; i3 < lines.length; i3++) {
-      let line = "";
-      for (const word of lines[i3].split(/\s+/u)) {
-        if (line && (line + " " + word).length > 140) {
-          chunks.push({ text: line, pause: 0, kind: "normal" });
-          line = word;
-        } else line = line ? line + " " + word : word;
-      }
-      if (line) chunks.push({ text: line, pause: phrases[i3]?.pause || 0.2, kind: phrases[i3]?.kind || "normal" });
-    }
+    const chunks = groupPhonemes(phonemes, phrases);
     if (!chunks.length) throw Error("No se pudo pronunciar el guion.");
     const parts = [];
     let length = 0, rate = 24e3;
     for (let n2 = 0; n2 < chunks.length; n2++) {
       self.postMessage({ type: "progress", text: "Generando narraci\xF3n " + (n2 + 1) + " de " + chunks.length + "\u2026" });
-      const ids = tts.tokenizer(chunks[n2].text, { truncation: true }).input_ids;
-      const audio = await tts.generate_from_ids(ids, { voice, speed: 1.02 });
-      const samples = applyExpression(audio.audio, chunks[n2].kind);
+      const ids = tts.tokenizer(chunks[n2], { truncation: true }).input_ids;
+      const audio = await tts.generate_from_ids(ids, { voice, speed: 1 });
+      const samples = audio.audio;
       rate = audio.sampling_rate || 24e3;
-      const pause = Math.round(rate * chunks[n2].pause);
+      const pause = n2 < chunks.length - 1 ? Math.round(rate * 0.04) : 0;
       parts.push({ samples, pause });
       length += samples.length + pause;
     }
