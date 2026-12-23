@@ -2398,14 +2398,14 @@ var ESpeakNG = (() => {
         return (isAbsolute ? "/" : "") + path;
       },
       dirname: (path) => {
-        var result = PATH.splitPath(path), root = result[0], dir = result[1];
-        if (!root && !dir) {
+        var result = PATH.splitPath(path), root2 = result[0], dir = result[1];
+        if (!root2 && !dir) {
           return ".";
         }
         if (dir) {
           dir = dir.substr(0, dir.length - 1);
         }
-        return root + dir;
+        return root2 + dir;
       },
       basename: (path) => {
         if (path === "/") return "/";
@@ -3762,12 +3762,12 @@ var ESpeakNG = (() => {
         if (typeof type == "string") {
           throw type;
         }
-        var root = mountpoint === "/";
+        var root2 = mountpoint === "/";
         var pseudo = !mountpoint;
         var node;
-        if (root && FS.root) {
+        if (root2 && FS.root) {
           throw new FS.ErrnoError(10);
-        } else if (!root && !pseudo) {
+        } else if (!root2 && !pseudo) {
           var lookup = FS.lookupPath(mountpoint, { follow_mount: false });
           mountpoint = lookup.path;
           node = lookup.node;
@@ -3787,7 +3787,7 @@ var ESpeakNG = (() => {
         var mountRoot = type.mount(mount);
         mountRoot.mount = mount;
         mount.root = mountRoot;
-        if (root) {
+        if (root2) {
           FS.root = mountRoot;
         } else if (node) {
           node.mounted = mount;
@@ -5942,7 +5942,8 @@ var ESpeakNG = (() => {
 var espeak_ng_default = ESpeakNG;
 
 // pulso_device/piper-worker.js
-var base = "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_MX/claude/high/es_MX-claude-high.onnx";
+var root = "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/";
+var models = { claude: root + "es_MX/claude/high/es_MX-claude-high.onnx", daniela: root + "es_AR/daniela/high/es_AR-daniela-high.onnx" };
 I.wasm.numThreads = 1;
 I.wasm.wasmPaths = new URL("./vendor/", self.location.href).href;
 var loaded;
@@ -5978,7 +5979,8 @@ async function download(url) {
   }
   return bytes;
 }
-async function load() {
+async function load(voice) {
+  const base = models[voice] || models.claude;
   if (!loaded) loaded = (async () => {
     const config = JSON.parse(new TextDecoder().decode(await download(base + ".json")));
     const model = await download(base);
@@ -6028,12 +6030,25 @@ function groupPhonemes(lines, phrases) {
   flush();
   return chunks;
 }
+function softenEdges(samples, rate) {
+  let first = 0, last = samples.length - 1;
+  while (first < last && Math.abs(samples[first]) < 3e-3) first++;
+  while (last > first && Math.abs(samples[last]) < 3e-3) last--;
+  first = Math.max(0, first - Math.round(rate * 0.03));
+  last = Math.min(samples.length - 1, last + Math.round(rate * 0.06));
+  const out = samples.slice(first, last + 1), fade = Math.min(Math.round(rate * 6e-3), Math.floor(out.length / 2));
+  for (let i = 0; i < fade; i++) {
+    out[i] *= i / fade;
+    out[out.length - 1 - i] *= i / fade;
+  }
+  return out;
+}
 self.onmessage = async ({ data }) => {
   try {
     const text = String(data.text || "").trim().slice(0, 1200);
     const phrases = preparePhrases(text);
     if (!phrases.length) throw Error("Escrib\xED palabras en el guion.");
-    const { config, session } = await load();
+    const { config, session } = await load(data.piperVoice);
     const es = await espeak_ng_default({
       locateFile: (name) => new URL("./vendor/" + name, self.location.href).href,
       arguments: ["--phonout", "generated", '--sep=""', "-q", "-b", "1", "--ipa=2", "-v", config.espeak.voice, phrases.map((p) => p.words).join(", ")]
@@ -6050,11 +6065,11 @@ self.onmessage = async ({ data }) => {
       const feeds = {
         input: new W("int64", BigInt64Array.from(ids, BigInt), [1, ids.length]),
         input_lengths: new W("int64", BigInt64Array.of(BigInt(ids.length)), [1]),
-        scales: new W("float32", Float32Array.of(infer.noise_scale, infer.length_scale, infer.noise_w), [3])
+        scales: new W("float32", Float32Array.of(infer.noise_scale, infer.length_scale * ({ slow: 1.08, fast: 0.93 }[data.pace] || 1), infer.noise_w), [3])
       };
       if (config.num_speakers > 1) feeds.sid = new W("int64", BigInt64Array.of(0n), [1]);
-      const output = await session.run(feeds), samples2 = output[session.outputNames[0]].data;
-      const pause = Math.round(rate * 0.18);
+      const output = await session.run(feeds), samples2 = softenEdges(output[session.outputNames[0]].data, rate);
+      const pause = i < phonemes.length - 1 ? Math.round(rate * 0.11) : 0;
       parts.push({ samples: samples2, pause });
       length += samples2.length + pause;
     }

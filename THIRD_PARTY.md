@@ -17,3 +17,14 @@ Se conserva la atribución a los autores del modelo y del conjunto de datos.
 - Conjunto de datos: https://huggingface.co/spaces/HirCoir/Piper-TTS-Spanish
 - Licencia Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 
+# Voz Piper Daniela
+
+Modelo es_AR-daniela-high, entrenado por https://huggingface.co/larcanio/piper-voices .
+Su ficha identifica el conjunto de datos como CC BY-SA 4.0 y describe el ajuste
+desde una voz base Lessac. Revisar las condiciones del modelo y sus datos antes
+del uso comercial.
+
+- Ficha: https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_AR/daniela/high/MODEL_CARD
+- Datos: https://www.openslr.org/61/
+- Licencia: https://creativecommons.org/licenses/by-sa/4.0/
+
