@@ -1,5 +1,5 @@
 let dClips=[],dAudio=null,dAudioUrl=null,dAudioDur=0,dRec=null,dRecordPending=false,dVoice=null,dWorker=null,dBusy=false,dImportQueue=Promise.resolve();
-const dSettings={brand:'',closing:'',accent:'#36d8eb',voice:'ef_dora',piperVoice:'claude',script:'',narration:'piper',quality:'540',music:true,musicStyle:'auto',musicContext:'',musicVolume:25};
+const dSettings={brand:'',closing:'',accent:'#36d8eb',voice:'ef_dora',piperVoice:'claude',script:'',narration:'piper',delivery:'cheerful',quality:'540',music:true,musicStyle:'auto',musicContext:'',musicVolume:25};
 function renderVideoEditor(c) {
   if(!dSettings.brand)dSettings.brand=state.brand.name;
   const s=dSettings;
@@ -16,6 +16,7 @@ function renderVideoEditor(c) {
     '<label>Color de acento<input type="color" data-dset="accent" value="'+esc(s.accent)+'"></label>'+
     '<label>Resolución<select data-dset="quality"><option value="540" '+(s.quality==='540'?'selected':'')+'>540 × 960 · más liviano</option><option value="720" '+(s.quality==='720'?'selected':'')+'>720 × 1280</option></select></label></div>'+
     '<div class="panel fields"><h2>3. Narración</h2><label>Fuente<select data-dset="narration" '+(dRec?'disabled':'')+'>'+[['piper','Piper · gratis'],['ai','Kokoro · voz IA local'],['file','Mi archivo de audio'],['rec','Grabar mi voz'],['none','Sin narración']].map(([v,t])=>'<option value="'+v+'" '+(s.narration===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
+    (['piper','ai'].includes(s.narration)?'<label>Interpretación<select data-dset="delivery">'+[['cheerful','Alegre · eventos y promociones'],['conversational','Conversacional · más suave']].map(([v,t])=>'<option value="'+v+'" '+(s.delivery===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label><p class="note">Usá ¿...? para subir la entonación y ¡...! para remarcar con más fuerza.</p>':'')+
     (s.narration==='ai'?'<label>Voz en español<select data-dset="voice">'+[['ef_dora','Dora'],['em_alex','Alex'],['em_santa','Santa']].map(([v,t])=>'<option value="'+v+'" '+(s.voice===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
       '<label>Guion del narrador<textarea data-dset="script" maxlength="1200">'+esc(s.script)+'</textarea></label>'+
       '<button class="secondary" data-device="voice" '+(dBusy?'disabled':'')+'>✦ Generar voz IA</button>'+
@@ -183,11 +184,11 @@ async function dGenerateVoice() {
   if(!globalThis.Worker)return toast('Este navegador no admite el modelo de voz.');
   dBusy=true;dStatus('Iniciando voz IA…');const button=$('[data-device=voice]');if(button)button.disabled=true;
   try {
-    dWorker=new Worker(new URL(dSettings.narration==='piper'?'./piper-worker.js?v=2':'./voice-worker.js?v=5',document.baseURI),{type:'module'});
+    dWorker=new Worker(new URL(dSettings.narration==='piper'?'./piper-worker.js?v=3':'./voice-worker.js?v=6',document.baseURI),{type:'module'});
     const data=await new Promise((resolve,reject)=>{
       dWorker.onmessage=({data})=>{if(data.type==='progress')dStatus(data.text);else if(data.type==='audio')resolve(data);else if(data.type==='error')reject(Error(data.text));};
       dWorker.onerror=()=>reject(Error('No se pudo iniciar el modelo de voz.'));
-      dWorker.postMessage({text:dSettings.script,voice:dSettings.voice,piperVoice:dSettings.piperVoice,pace:dSettings.pace || 'normal'});
+      dWorker.postMessage({text:dSettings.script,voice:dSettings.voice,piperVoice:dSettings.piperVoice,pace:dSettings.pace || 'normal',delivery:dSettings.delivery});
     });
     dClearVoice();const blob=dWav(data.samples,data.rate);
     dVoice={samples:data.samples,rate:data.rate,duration:data.samples.length/data.rate,url:URL.createObjectURL(blob)};
@@ -423,7 +424,7 @@ document.addEventListener('input',e=>{
   const el=e.target;
   if(el.dataset.dset) {
     dSettings[el.dataset.dset]=el.type==='checkbox'?el.checked:el.value;
-    if(['script','voice','narration','piperVoice','pace'].includes(el.dataset.dset))dClearVoice();
+    if(['script','voice','narration','piperVoice','pace','delivery'].includes(el.dataset.dset))dClearVoice();
     if(['script','brand','closing','musicContext','musicStyle'].includes(el.dataset.dset))dUpdateMusicLabel();
   }
   if(el.dataset.dclip){const c=dClips.find(x=>x.id===el.dataset.dclip);if(c)c[el.dataset.key]=el.type==='number'?Number(el.value):el.value;dUpdateMusicLabel();}

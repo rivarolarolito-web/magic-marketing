@@ -5,7 +5,7 @@ var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require
   throw Error('Dynamic require of "' + x + '" is not supported');
 });
 
-// pulso_device/node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs
+// node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs
 var He = Object.defineProperty;
 var Sn = Object.getOwnPropertyDescriptor;
 var An = Object.getOwnPropertyNames;
@@ -1606,7 +1606,7 @@ var $t = "1.22.0-dev.20250409-89f8206ba4";
 }
 Object.defineProperty(I.versions, "web", { value: $t, enumerable: true });
 
-// pulso_device/node_modules/espeak-ng/dist/espeak-ng.js
+// node_modules/espeak-ng/dist/espeak-ng.js
 var ESpeakNG = (() => {
   var _scriptDir = import.meta.url;
   return (async function(moduleArg = {}) {
@@ -5941,7 +5941,57 @@ var ESpeakNG = (() => {
 })();
 var espeak_ng_default = ESpeakNG;
 
-// pulso_device/piper-worker.js
+// narration-prosody.js
+function speechChunks(lines, phrases, maxLength = 180) {
+  const chunks = [];
+  for (let i = 0; i < lines.length; i++) {
+    const words = lines[i].trim().split(/\s+/u).filter(Boolean);
+    let text = "";
+    const ending = phrases[i]?.ending || ".";
+    const push = (mark) => {
+      if (text) {
+        chunks.push({ text: text + mark, kind: mark === "?" ? "question" : mark === "!" ? "exclamation" : "normal" });
+        text = "";
+      }
+    };
+    for (const word of words) {
+      if (text && (text + " " + word).length > maxLength) push(",");
+      text = text ? text + " " + word : word;
+    }
+    push(ending);
+  }
+  return chunks;
+}
+function applyExpression(samples, kind = "normal", style = "cheerful") {
+  if (samples.length < 2) return samples;
+  let first = 0, last = samples.length - 1, peak = 0;
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+  while (first < last && Math.abs(samples[first]) < 0.012) first++;
+  while (last > first && Math.abs(samples[last]) < 0.012) last--;
+  if (last - first < 100) return samples;
+  const cheerful = style === "cheerful";
+  const smooth = (x) => {
+    x = Math.max(0, Math.min(1, x));
+    return x * x * (3 - 2 * x);
+  };
+  const emphatic = kind === "exclamation";
+  const gain = Math.min(emphatic ? cheerful ? 1.28 : 1.16 : 1, peak > 0 ? (emphatic ? 0.96 : 0.82) / peak : 1);
+  const output = new Float32Array(Math.ceil(samples.length * 1.25));
+  let pos = 0, n = 0;
+  while (pos < samples.length - 1 && n < output.length) {
+    const t = Math.max(0, Math.min(1, (pos - first) / (last - first)));
+    let semitones = -0.55 * t;
+    if (cheerful) semitones += 0.65 + 1.15 * Math.sin(Math.PI * t);
+    if (kind === "question") semitones += 3.8 * smooth((t - 0.38) / 0.62);
+    if (kind === "exclamation") semitones += (cheerful ? 3.1 : 2.1) * Math.sin(Math.PI * Math.min(1, t / 0.9)) - 0.55 * t;
+    const i = Math.floor(pos), f = pos - i;
+    output[n++] = (samples[i] * (1 - f) + samples[i + 1] * f) * gain;
+    pos += Math.pow(2, semitones / 12);
+  }
+  return output.slice(0, n);
+}
+
+// piper-worker.js
 var root = "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/";
 var models = { claude: root + "es_MX/claude/high/es_MX-claude-high.onnx", daniela: root + "es_AR/daniela/high/es_AR-daniela-high.onnx" };
 I.wasm.numThreads = 1;
@@ -6009,27 +6059,6 @@ function preparePhrases(text) {
   }
   return phrases;
 }
-function groupPhonemes(lines, phrases) {
-  const chunks = [];
-  let current = "";
-  const flush = () => {
-    if (current) {
-      chunks.push(current);
-      current = "";
-    }
-  };
-  for (let i = 0; i < lines.length; i++) {
-    const ending = phrases[i]?.ending || ".", words = lines[i].normalize("NFD").split(/\s+/u);
-    for (let j2 = 0; j2 < words.length; j2++) {
-      const word = words[j2] + (j2 === words.length - 1 ? ending : "");
-      if (current && (current + " " + word).length > 180) flush();
-      current = current ? current + " " + word : word;
-    }
-    if (/[.!?]/u.test(ending)) flush();
-  }
-  flush();
-  return chunks;
-}
 function softenEdges(samples, rate) {
   let first = 0, last = samples.length - 1;
   while (first < last && Math.abs(samples[first]) < 3e-3) first++;
@@ -6054,22 +6083,23 @@ self.onmessage = async ({ data }) => {
       arguments: ["--phonout", "generated", '--sep=""', "-q", "-b", "1", "--ipa=2", "-v", config.espeak.voice, phrases.map((p) => p.words).join(", ")]
     });
     const lines = es.FS.readFile("generated", { encoding: "utf8" }).trim().split(/\n+/).map((s) => s.trim()).filter(Boolean);
-    const phonemes = groupPhonemes(lines, phrases);
+    const phonemes = speechChunks(lines, phrases);
     const rate = config.audio.sample_rate, parts = [];
     let length = 0;
     for (let i = 0; i < phonemes.length; i++) {
       progress("Generando narraci\xF3n " + (i + 1) + " de " + phonemes.length + "\u2026");
-      const ids = phonemeIds(phonemes[i].trim(), config.phoneme_id_map);
+      const ids = phonemeIds(phonemes[i].text.trim(), config.phoneme_id_map);
       if (ids.length < 4) continue;
       const infer = config.inference;
       const feeds = {
         input: new W("int64", BigInt64Array.from(ids, BigInt), [1, ids.length]),
         input_lengths: new W("int64", BigInt64Array.of(BigInt(ids.length)), [1]),
-        scales: new W("float32", Float32Array.of(infer.noise_scale, infer.length_scale * ({ slow: 1.08, fast: 0.93 }[data.pace] || 1), infer.noise_w), [3])
+        scales: new W("float32", Float32Array.of(infer.noise_scale, infer.length_scale * ({ slow: 1.08, fast: 0.93 }[data.pace] || 1) * (data.delivery === "cheerful" ? 0.98 : 1), infer.noise_w), [3])
       };
       if (config.num_speakers > 1) feeds.sid = new W("int64", BigInt64Array.of(0n), [1]);
-      const output = await session.run(feeds), samples2 = softenEdges(output[session.outputNames[0]].data, rate);
-      const pause = i < phonemes.length - 1 ? Math.round(rate * 0.11) : 0;
+      const output = await session.run(feeds);
+      const samples2 = applyExpression(softenEdges(output[session.outputNames[0]].data, rate), phonemes[i].kind, data.delivery);
+      const pause = i < phonemes.length - 1 ? Math.round(rate * { question: 0.19, exclamation: 0.17, normal: 0.12 }[phonemes[i].kind]) : 0;
       parts.push({ samples: samples2, pause });
       length += samples2.length + pause;
     }

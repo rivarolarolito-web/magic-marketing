@@ -46,7 +46,7 @@ var require_promises = __commonJS({
   }
 });
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/index.js
+// node_modules/onnxruntime-common/dist/esm/index.js
 var esm_exports = {};
 __export(esm_exports, {
   InferenceSession: () => InferenceSession2,
@@ -58,7 +58,7 @@ __export(esm_exports, {
   registerBackend: () => registerBackend
 });
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/backend-impl.js
+// node_modules/onnxruntime-common/dist/esm/backend-impl.js
 var backends = /* @__PURE__ */ new Map();
 var backendsSortedByPriority = [];
 var registerBackend = (name, backend, priority) => {
@@ -161,10 +161,10 @@ var resolveBackendAndExecutionProviders = async (options) => {
   ];
 };
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/version.js
+// node_modules/onnxruntime-common/dist/esm/version.js
 var version = "1.21.0";
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/env-impl.js
+// node_modules/onnxruntime-common/dist/esm/env-impl.js
 var logLevelValue = "warning";
 var env = {
   wasm: {},
@@ -186,10 +186,10 @@ var env = {
 };
 Object.defineProperty(env, "logLevel", { enumerable: true });
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/env.js
+// node_modules/onnxruntime-common/dist/esm/env.js
 var env2 = env;
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/tensor-conversion-impl.js
+// node_modules/onnxruntime-common/dist/esm/tensor-conversion-impl.js
 var tensorToDataURL = (tensor, options) => {
   const canvas = typeof document !== "undefined" ? document.createElement("canvas") : new OffscreenCanvas(1, 1);
   canvas.width = tensor.dims[3];
@@ -348,7 +348,7 @@ var tensorToImageData = (tensor, options) => {
   return image;
 };
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/tensor-factory-impl.js
+// node_modules/onnxruntime-common/dist/esm/tensor-factory-impl.js
 var bufferToTensor = (buffer, options) => {
   if (buffer === void 0) {
     throw new Error("Image buffer must be defined");
@@ -557,7 +557,7 @@ var tensorFromMLTensor = (mlTensor, options) => {
 };
 var tensorFromPinnedBuffer = (type, buffer, dims) => new Tensor({ location: "cpu-pinned", type, data: buffer, dims: dims ?? [buffer.length] });
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/tensor-impl-type-mapping.js
+// node_modules/onnxruntime-common/dist/esm/tensor-impl-type-mapping.js
 var NUMERIC_TENSOR_TYPE_TO_TYPEDARRAY_MAP = /* @__PURE__ */ new Map([
   ["float32", Float32Array],
   ["uint8", Uint8Array],
@@ -606,7 +606,7 @@ var checkTypedArray = () => {
   }
 };
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/tensor-utils-impl.js
+// node_modules/onnxruntime-common/dist/esm/tensor-utils-impl.js
 var calculateSize = (dims) => {
   let size = 1;
   for (let i3 = 0; i3 < dims.length; i3++) {
@@ -658,7 +658,7 @@ var tensorReshape = (tensor, dims) => {
   }
 };
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/tensor-impl.js
+// node_modules/onnxruntime-common/dist/esm/tensor-impl.js
 var Tensor = class {
   /**
    * implementation.
@@ -925,10 +925,10 @@ var Tensor = class {
   }
 };
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/tensor.js
+// node_modules/onnxruntime-common/dist/esm/tensor.js
 var Tensor2 = Tensor;
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/trace.js
+// node_modules/onnxruntime-common/dist/esm/trace.js
 var TRACE = (deviceType, label) => {
   if (typeof env.trace === "undefined" ? !env.wasm.trace : !env.trace) {
     return;
@@ -965,7 +965,7 @@ var TRACE_FUNC_END = (extraMsg) => {
   TRACE_FUNC("END", extraMsg);
 };
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/inference-session-impl.js
+// node_modules/onnxruntime-common/dist/esm/inference-session-impl.js
 var InferenceSession = class _InferenceSession {
   constructor(handler) {
     this.handler = handler;
@@ -1133,10 +1133,10 @@ var InferenceSession = class _InferenceSession {
   }
 };
 
-// pulso_device/node_modules/onnxruntime-common/dist/esm/inference-session.js
+// node_modules/onnxruntime-common/dist/esm/inference-session.js
 var InferenceSession2 = InferenceSession;
 
-// pulso_device/node_modules/onnxruntime-web/dist/ort.bundle.min.mjs
+// node_modules/onnxruntime-web/dist/ort.bundle.min.mjs
 var ort_bundle_min_exports = {};
 __export(ort_bundle_min_exports, {
   InferenceSession: () => Gp,
@@ -11250,7 +11250,7 @@ var IS = Nn;
 }
 Object.defineProperty(ge.versions, "web", { value: _a, enumerable: true });
 
-// pulso_device/node_modules/@huggingface/transformers/dist/transformers.web.js
+// node_modules/@huggingface/transformers/dist/transformers.web.js
 var __webpack_modules__ = {
   /***/
   "onnxruntime-common": (
@@ -47990,7 +47990,7 @@ var __webpack_exports__window_function = __webpack_exports__.window_function;
 var __webpack_exports__zeros = __webpack_exports__.zeros;
 var __webpack_exports__zeros_like = __webpack_exports__.zeros_like;
 
-// pulso_device/node_modules/phonemizer/dist/phonemizer.js
+// node_modules/phonemizer/dist/phonemizer.js
 var A = void 0 !== A ? A : {};
 A.expectedDataFileDownloads || (A.expectedDataFileDownloads = 0);
 var e = "function" == typeof importScripts;
@@ -66235,7 +66235,7 @@ var ce2 = async (A3, e2 = "en-us") => {
   return g3.set_voice(e2), g3.synthesize_ipa(A3).ipa?.split("\n").filter(((A4) => A4.length > 0)) ?? [];
 };
 
-// pulso_device/node_modules/kokoro-js/dist/kokoro.js
+// node_modules/kokoro-js/dist/kokoro.js
 var import_path = __toESM(require_path(), 1);
 var import_promises = __toESM(require_promises(), 1);
 function o2(e2) {
@@ -66479,7 +66479,7 @@ var M3 = class _M {
   }
 };
 
-// pulso_device/node_modules/espeak-ng/dist/espeak-ng.js
+// node_modules/espeak-ng/dist/espeak-ng.js
 var ESpeakNG = (() => {
   var _scriptDir = import.meta.url;
   return (async function(moduleArg = {}) {
@@ -70814,7 +70814,57 @@ var ESpeakNG = (() => {
 })();
 var espeak_ng_default = ESpeakNG;
 
-// pulso_device/voice-worker.js
+// narration-prosody.js
+function speechChunks(lines, phrases, maxLength = 180) {
+  const chunks = [];
+  for (let i3 = 0; i3 < lines.length; i3++) {
+    const words = lines[i3].trim().split(/\s+/u).filter(Boolean);
+    let text = "";
+    const ending = phrases[i3]?.ending || ".";
+    const push = (mark) => {
+      if (text) {
+        chunks.push({ text: text + mark, kind: mark === "?" ? "question" : mark === "!" ? "exclamation" : "normal" });
+        text = "";
+      }
+    };
+    for (const word of words) {
+      if (text && (text + " " + word).length > maxLength) push(",");
+      text = text ? text + " " + word : word;
+    }
+    push(ending);
+  }
+  return chunks;
+}
+function applyExpression(samples, kind = "normal", style = "cheerful") {
+  if (samples.length < 2) return samples;
+  let first = 0, last = samples.length - 1, peak = 0;
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+  while (first < last && Math.abs(samples[first]) < 0.012) first++;
+  while (last > first && Math.abs(samples[last]) < 0.012) last--;
+  if (last - first < 100) return samples;
+  const cheerful = style === "cheerful";
+  const smooth = (x2) => {
+    x2 = Math.max(0, Math.min(1, x2));
+    return x2 * x2 * (3 - 2 * x2);
+  };
+  const emphatic = kind === "exclamation";
+  const gain = Math.min(emphatic ? cheerful ? 1.28 : 1.16 : 1, peak > 0 ? (emphatic ? 0.96 : 0.82) / peak : 1);
+  const output = new Float32Array(Math.ceil(samples.length * 1.25));
+  let pos = 0, n2 = 0;
+  while (pos < samples.length - 1 && n2 < output.length) {
+    const t2 = Math.max(0, Math.min(1, (pos - first) / (last - first)));
+    let semitones = -0.55 * t2;
+    if (cheerful) semitones += 0.65 + 1.15 * Math.sin(Math.PI * t2);
+    if (kind === "question") semitones += 3.8 * smooth((t2 - 0.38) / 0.62);
+    if (kind === "exclamation") semitones += (cheerful ? 3.1 : 2.1) * Math.sin(Math.PI * Math.min(1, t2 / 0.9)) - 0.55 * t2;
+    const i3 = Math.floor(pos), f3 = pos - i3;
+    output[n2++] = (samples[i3] * (1 - f3) + samples[i3 + 1] * f3) * gain;
+    pos += Math.pow(2, semitones / 12);
+  }
+  return output.slice(0, n2);
+}
+
+// voice-worker.js
 __webpack_exports__env.allowLocalModels = false;
 __webpack_exports__env.backends.onnx.wasm.numThreads = 1;
 __webpack_exports__env.backends.onnx.wasm.wasmPaths = new URL("./vendor/", self.location.href).href;
@@ -70829,29 +70879,6 @@ function prepareNarration(text) {
     if (words) phrases.push({ words, ending });
   }
   return phrases;
-}
-function groupPhonemes(phonemes, phrases) {
-  const lines = phonemes.split(/\n+/).map((p3) => p3.replace(/[^\p{L}\p{M}\sˈˌːˑ]/gu, " ").replace(/\s+/gu, " ").trim()).filter(Boolean);
-  const chunks = [];
-  let current = "";
-  const flush = () => {
-    if (current) {
-      chunks.push(current);
-      current = "";
-    }
-  };
-  for (let i3 = 0; i3 < lines.length; i3++) {
-    const ending = phrases[i3]?.ending || ".";
-    const words = lines[i3].split(/\s+/u);
-    for (let j2 = 0; j2 < words.length; j2++) {
-      const word = words[j2] + (j2 === words.length - 1 ? ending : "");
-      if (current && (current + " " + word).length > 200) flush();
-      current = current ? current + " " + word : word;
-    }
-    if (/[.!?]/u.test(ending) && current.length >= 85) flush();
-  }
-  flush();
-  return chunks;
 }
 async function getModel() {
   if (!model) model = M3.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
@@ -70878,17 +70905,18 @@ self.onmessage = async ({ data }) => {
     });
     const phonemes = es2.FS.readFile("generated", { encoding: "utf8" }).trim();
     if (!phonemes) throw Error("No se pudo pronunciar el texto.");
-    const chunks = groupPhonemes(phonemes, phrases);
+    const lines = phonemes.split(/\n+/).map((p3) => p3.replace(/[^\p{L}\p{M}\sˈˌːˑ]/gu, " ").replace(/\s+/gu, " ").trim()).filter(Boolean);
+    const chunks = speechChunks(lines, phrases, 200);
     if (!chunks.length) throw Error("No se pudo pronunciar el guion.");
     const parts = [];
     let length = 0, rate = 24e3;
     for (let n2 = 0; n2 < chunks.length; n2++) {
       self.postMessage({ type: "progress", text: "Generando narraci\xF3n " + (n2 + 1) + " de " + chunks.length + "\u2026" });
-      const ids = tts.tokenizer(chunks[n2], { truncation: true }).input_ids;
-      const audio = await tts.generate_from_ids(ids, { voice, speed: 1 });
-      const samples = audio.audio;
+      const ids = tts.tokenizer(chunks[n2].text, { truncation: true }).input_ids;
+      const audio = await tts.generate_from_ids(ids, { voice, speed: data.delivery === "cheerful" ? 1.04 : 1 });
+      const samples = applyExpression(audio.audio, chunks[n2].kind, data.delivery);
       rate = audio.sampling_rate || 24e3;
-      const pause = n2 < chunks.length - 1 ? Math.round(rate * 0.04) : 0;
+      const pause = n2 < chunks.length - 1 ? Math.round(rate * { question: 0.19, exclamation: 0.17, normal: 0.12 }[chunks[n2].kind]) : 0;
       parts.push({ samples, pause });
       length += samples.length + pause;
     }
