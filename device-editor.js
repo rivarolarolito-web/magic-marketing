@@ -1,5 +1,5 @@
-let dClips=[],dAudio=null,dVoice=null,dWorker=null,dBusy=false,dImportQueue=Promise.resolve();
-const dSettings={brand:'',closing:'',accent:'#36d8eb',voice:'ef_dora',piperVoice:'claude',script:'',narration:'piper',quality:'540',music:false};
+let dClips=[],dAudio=null,dAudioUrl=null,dAudioDur=0,dRec=null,dRecordPending=false,dVoice=null,dWorker=null,dBusy=false,dImportQueue=Promise.resolve();
+const dSettings={brand:'',closing:'',accent:'#36d8eb',voice:'ef_dora',piperVoice:'claude',script:'',narration:'piper',quality:'540',music:true,musicStyle:'auto',musicContext:'',musicVolume:25};
 function renderVideoEditor(c) {
   if(!dSettings.brand)dSettings.brand=state.brand.name;
   const s=dSettings;
@@ -15,7 +15,7 @@ function renderVideoEditor(c) {
     '<label>Texto de cierre (opcional)<input data-dset="closing" value="'+esc(s.closing)+'" maxlength="70"></label>'+
     '<label>Color de acento<input type="color" data-dset="accent" value="'+esc(s.accent)+'"></label>'+
     '<label>Resolución<select data-dset="quality"><option value="540" '+(s.quality==='540'?'selected':'')+'>540 × 960 · más liviano</option><option value="720" '+(s.quality==='720'?'selected':'')+'>720 × 1280</option></select></label></div>'+
-    '<div class="panel fields"><h2>3. Narración</h2><label>Fuente<select data-dset="narration">'+[['piper','Piper · gratis, español mexicano'],['ai','Kokoro · voz IA local'],['file','Mi archivo de audio'],['none','Sin narración']].map(([v,t])=>'<option value="'+v+'" '+(s.narration===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
+    '<div class="panel fields"><h2>3. Narración</h2><label>Fuente<select data-dset="narration" '+(dRec?'disabled':'')+'>'+[['piper','Piper · gratis'],['ai','Kokoro · voz IA local'],['file','Mi archivo de audio'],['rec','Grabar mi voz'],['none','Sin narración']].map(([v,t])=>'<option value="'+v+'" '+(s.narration===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
     (s.narration==='ai'?'<label>Voz en español<select data-dset="voice">'+[['ef_dora','Dora'],['em_alex','Alex'],['em_santa','Santa']].map(([v,t])=>'<option value="'+v+'" '+(s.voice===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
       '<label>Guion del narrador<textarea data-dset="script" maxlength="1200">'+esc(s.script)+'</textarea></label>'+
       '<button class="secondary" data-device="voice" '+(dBusy?'disabled':'')+'>✦ Generar voz IA</button>'+
@@ -27,8 +27,18 @@ function renderVideoEditor(c) {
       '<button class="secondary" data-device="voice" '+(dBusy?'disabled':'')+'>Generar voz Piper</button>'+
       (dVoice?'<audio controls src="'+dVoice.url+'" style="width:100%"></audio><p class="note">Narración lista · '+dVoice.duration.toFixed(1)+' s</p>':'')+
       '<p class="note">La primera vez se descarga la voz elegida. <a href="https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_AR/daniela/high/MODEL_CARD" target="_blank" rel="noopener">Daniela · créditos</a> · <a href="https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_MX/claude/high/MODEL_CARD" target="_blank" rel="noopener">Claude · créditos</a>.</p>':
-      s.narration==='file'?'<label>Audio de narración<input id="dAudio" type="file" accept="audio/*"></label><p class="note">'+(dAudio?esc(dAudio.name):'Elegí un audio.')+'</p>':'')+
-    '</div><div class="panel"><h2>4. Exportar</h2><label style="margin-top:12px"><span><input type="checkbox" data-dset="music" style="width:auto" '+(s.music?'checked':'')+'> Agregar música instrumental</span></label><p class="lead">Mantené esta pestaña visible durante la exportación. El formato depende del navegador.</p>'+
+      s.narration==='file'?'<label>Audio de narración<input id="dAudio" type="file" accept="audio/*"></label>':
+      s.narration==='rec'?'<button class="secondary" data-device="record">'+(dRec?'■ Detener grabación':'● Grabar con el micrófono')+'</button><p class="note">El navegador pedirá permiso para usar el micrófono.</p>':'')+
+      (['file','rec'].includes(s.narration) && dAudioUrl?'<audio controls src="'+dAudioUrl+'" style="width:100%"></audio><p class="note">Audio listo · '+dAudioDur.toFixed(1)+' s</p>':'')+
+    '</div><div class="panel fields"><h2>4. Música de fondo</h2>'+
+    '<label><span><input type="checkbox" data-dset="music" style="width:auto" '+(s.music?'checked':'')+'> Agregar música instrumental</span></label>'+
+    '<label>¿Qué estás promocionando? (opcional)<textarea data-dset="musicContext" maxlength="500" placeholder="Ej. cafetería artesanal, ambiente cálido">'+esc(s.musicContext)+'</textarea></label>'+
+    '<label>Estilo<select data-dset="musicStyle">'+[['auto','Automático según el guion'],...Object.entries(dMusicStyles).map(([k,v])=>[k,v.name])].map(([k,v])=>'<option value="'+k+'" '+(s.musicStyle===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+
+    '<p class="note" id="dMusicLabel">'+esc(dMusicLabel())+'</p>'+
+    '<label>Volumen de música<input type="range" min="0" max="100" data-dset="musicVolume" value="'+s.musicVolume+'"></label>'+
+    '<button class="secondary" data-device="musicPreview">▶ Escuchar muestra</button>'+
+    '<p class="note">La música se compone en el dispositivo a partir del texto del guion y los títulos. Podés indicar el contexto o elegir el estilo.</p></div>'+
+    '<div class="panel"><h2>5. Exportar</h2><p class="lead">Mantené esta pestaña visible durante la exportación. El formato depende del navegador.</p>'+
     '<button class="primary" style="margin-top:14px" data-device="export" '+(dBusy?'disabled':'')+'>Exportar video</button><p class="note" id="dStatus" role="status"></p></div>';
 }
 function dClipHTML(c,n) {
@@ -71,8 +81,9 @@ function dReleaseVideo(v) {if(v instanceof HTMLVideoElement){v.pause();v.removeA
 function dAutoMontage() {
   if(!dClips.length)return;
   const available=45-(dSettings.closing?3:0);
+  const voiceDuration=dVoice?.duration || (['file','rec'].includes(dSettings.narration)?dAudioDur:0);
   const caps=dClips.map(c=>c.kind==='image'?available:Math.floor(Math.max(0,c.length-c.start)*10)/10);
-  const target=Math.min(available,Math.max(dClips.length*4,dVoice?Math.ceil((dVoice.duration+.5-(dSettings.closing?3:0))*10)/10:0));
+  const target=Math.min(available,Math.max(dClips.length*4,voiceDuration?Math.ceil((voiceDuration+.5-(dSettings.closing?3:0))*10)/10:0));
   const times=dClips.map((c,i)=>Math.min(2,caps[i]));
   let remaining=Math.max(0,Math.floor((target-times.reduce((a,b)=>a+b,0))*10+.001));
   while(remaining>0){
@@ -83,7 +94,7 @@ function dAutoMontage() {
     if(!changed)break;
   }
   dClips.forEach((c,i)=>c.duration=times[i]);
-  if(dVoice && times.reduce((a,b)=>a+b,0)+(dSettings.closing?3:0)<dVoice.duration)toast('Faltan imágenes o videos para cubrir toda la narración.');
+  if(voiceDuration && times.reduce((a,b)=>a+b,0)+(dSettings.closing?3:0)<voiceDuration)toast('Faltan imágenes o videos para cubrir toda la narración.');
 }
 function dAutoStory(replace=false) {
   if(!dClips.length)return;
@@ -121,6 +132,42 @@ async function dAddFiles(files) {
   dAutoMontage();dAutoStory();dRefresh();
 }
 function dClearVoice(){if(dVoice)URL.revokeObjectURL(dVoice.url);dVoice=null;}
+function dClearAudio(){if(dAudioUrl)URL.revokeObjectURL(dAudioUrl);dAudio=null;dAudioUrl=null;dAudioDur=0;}
+async function dSetAudio(file) {
+  if(!file)return;
+  const Audio=window.AudioContext || window.webkitAudioContext;
+  if(!Audio)throw Error('Este navegador no permite leer el audio.');
+  const audio=new Audio();
+  try {
+    const decoded=await audio.decodeAudioData(await file.arrayBuffer());
+    dClearAudio();dAudio=file;dAudioDur=decoded.duration;dAudioUrl=URL.createObjectURL(file);
+    dAutoMontage();dRefresh();
+  }catch{throw Error('No se pudo leer el audio. Probá WAV, MP3 o M4A.');}
+  finally{await audio.close();}
+}
+async function dRecordVoice() {
+  if(dRec){if(dRec.state==='recording')dRec.stop();return;}
+  if(dRecordPending)return;
+  if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)throw Error('La grabación requiere un navegador compatible y una conexión HTTPS.');
+  dRecordPending=true;
+  let stream;
+  try {
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const recorder=new MediaRecorder(stream),parts=[];
+    recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};
+    recorder.onerror=()=>{stream.getTracks().forEach(t=>t.stop());dRec=null;dRefresh();toast('Falló la grabación del micrófono.');};
+    recorder.onstop=async()=>{
+      stream.getTracks().forEach(t=>t.stop());dRec=null;
+      try{
+        const type=recorder.mimeType || 'audio/webm';
+        const ext=type.includes('mp4')?'m4a':type.includes('ogg')?'ogg':'webm';
+        await dSetAudio(new File(parts,'narracion.'+ext,{type}));
+      }catch(err){toast(err.message);dRefresh();}
+    };
+    recorder.start();dRec=recorder;dRefresh();
+  }catch(err){stream?.getTracks().forEach(t=>t.stop());throw Error('No se pudo iniciar el micrófono. Revisá el permiso del navegador.');}
+  finally{dRecordPending=false;}
+}
 function dWav(samples,rate) {
   const b=new ArrayBuffer(44+samples.length*2),v=new DataView(b);
   const str=(o,s)=>{for(let n=0;n<s.length;n++)v.setUint8(o+n,s.charCodeAt(n));};
@@ -147,6 +194,96 @@ async function dGenerateVoice() {
     dAutoMontage();dAutoStory();
     toast('Voz lista');
   }finally{dWorker?.terminate();dWorker=null;dBusy=false;dRefresh();}
+}
+const dMusicStyles={
+  warm:{name:'Cálido y cercano',bpm:94,chords:[[0,4,7],[5,9,12],[9,12,16],[7,11,14]],root:48,wave:'triangle',bright:1500,beat:.28,melody:1},
+  elegant:{name:'Elegante',bpm:76,chords:[[0,4,7,11],[5,9,12,16],[2,5,9,12],[7,11,14,17]],root:48,wave:'sine',bright:1200,beat:.12,melody:2},
+  calm:{name:'Suave y relajado',bpm:70,chords:[[0,3,7,10],[8,12,15,19],[5,8,12,15],[7,10,14,17]],root:45,wave:'sine',bright:950,beat:.06,melody:2},
+  upbeat:{name:'Alegre y enérgico',bpm:118,chords:[[0,4,7],[7,11,14],[9,12,16],[5,9,12]],root:48,wave:'triangle',bright:2400,beat:.8,melody:1},
+  modern:{name:'Moderno y tecnológico',bpm:108,chords:[[0,3,7,10],[5,8,12],[8,12,15],[7,10,14]],root:45,wave:'triangle',bright:2200,beat:.55,melody:1}
+};
+const dMusicWords={
+  warm:['cafe','cafeter','panader','comida','restaurante','gastronom','pizza','hamburgues','chocolate','artesanal','familia','hogar','comida','pasteler'],
+  elegant:['lujo','luxury','premium','joyer','relojer','inmobili','propiedad','departamento','arquitect','hotel','elegan','financ','vino'],
+  calm:['bienestar','spa','meditacion','yoga','salud','terapia','relaj','masaje','natural','piel','belleza','skincare','perfume'],
+  upbeat:['deporte','fitness','gimnas','entren','oferta','rebaja','promocion','descuento','venta','fiesta','festival','moda','zapatilla','baile'],
+  modern:['tecnolog','software','digital','app','inteligencia artificial','electron','innovacion','comput','gaming','programacion','startup']
+};
+function dMusicProfile() {
+  if(dMusicStyles[dSettings.musicStyle])return dSettings.musicStyle;
+  const normalize=t=>String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const context=normalize(dSettings.musicContext),script=normalize(dSettings.script+' '+dClips.map(c=>[c.label,c.headline,c.subtitle].join(' ')).join(' ')+' '+dSettings.brand+' '+dSettings.closing);
+  let best='warm',high=0;
+  for(const [style,words] of Object.entries(dMusicWords)){
+    const matches=(t,w)=>(' '+t.replace(/[^a-z0-9 ]/g,' ')).includes(' '+w);
+    const score=words.reduce((n,w)=>n+(matches(context,w)?4:0)+(matches(script,w)?1:0),0);
+    if(score>high){high=score;best=style;}
+  }
+  return best;
+}
+function dMusicLabel(){return 'Estilo elegido: '+dMusicStyles[dMusicProfile()].name;}
+function dUpdateMusicLabel(){const label=$('#dMusicLabel');if(label)label.textContent=dMusicLabel();}
+function dMakeMusic(audio,dest,total,profile=dMusicProfile()) {
+  const s=dMusicStyles[profile],beat=60/s.bpm,start=audio.currentTime+.06,end=start+total;
+  const master=audio.createGain();
+  const volume=Math.max(0,Math.min(100,Number(dSettings.musicVolume)))/100*.65;
+  master.gain.setValueAtTime(0,start);
+  master.gain.linearRampToValueAtTime(volume,Math.min(end,start+.35));
+  master.gain.setValueAtTime(volume,Math.max(start+.35,end-.8));
+  master.gain.linearRampToValueAtTime(0,end);
+  master.connect(dest);
+  const hz=n=>440*Math.pow(2,(n-69)/12);
+  function note(midi,at,duration,level,wave,attack=.015){
+    if(at>=end-.03)return;
+    const stop=Math.min(end,at+duration),osc=audio.createOscillator(),gain=audio.createGain(),filter=audio.createBiquadFilter();
+    osc.type=wave;osc.frequency.value=hz(midi);filter.type='lowpass';filter.frequency.value=s.bright;
+    gain.gain.setValueAtTime(0,at);
+    gain.gain.linearRampToValueAtTime(level,Math.min(stop,at+attack));
+    gain.gain.exponentialRampToValueAtTime(.0001,stop);
+    osc.connect(filter);filter.connect(gain);gain.connect(master);
+    osc.start(at);osc.stop(stop+.01);
+  }
+  const noise=audio.createBuffer(1,Math.floor(audio.sampleRate*.12),audio.sampleRate),data=noise.getChannelData(0);
+  let seed=12345;
+  for(let i=0;i<data.length;i++){seed=(seed*16807)%2147483647;data[i]=(seed/2147483647)*2-1;}
+  function tick(at,accent){
+    if(at+.1>=end)return;
+    const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();
+    src.buffer=noise;filter.type='highpass';filter.frequency.value=accent?1800:4200;
+    gain.gain.setValueAtTime(s.beat*(accent?.16:.07),at);gain.gain.exponentialRampToValueAtTime(.0001,at+.09);
+    src.connect(filter);filter.connect(gain);gain.connect(master);src.start(at);src.stop(at+.1);
+  }
+  const motif=[0,1,2,1,3,2,1,0,2,1,0,2,1,3,2,1];
+  for(let bar=0;start+bar*4*beat<end-.04;bar++){
+    const chord=s.chords[bar%s.chords.length],t=start+bar*4*beat;
+    chord.forEach(n=>note(s.root+n,t,4*beat*.97,.13,'sine',.12));
+    for(let b=0;b<4;b++){
+      const at=t+b*beat;
+      if(at>=end-.04)break;
+      if(b===0 || b===2)note(s.root-12+chord[b===2?1:0],at,beat*1.7,.24,'sine',.025);
+      const pick=chord[(b+bar)%chord.length];
+      note(s.root+12+pick,at,beat*.85,.16,s.wave);
+      if(s.melody===1 || b%2===0){
+        const m=chord[motif[(bar*4+b)%motif.length]%chord.length];
+        note(s.root+12+m,at+beat*.5,beat*.45,.10,s.wave);
+      }
+      if(b%2===0)tick(at,false);
+      if(s.beat>.4 && b%2===1)tick(at,true);
+    }
+  }
+  return master;
+}
+let dPreviewAudio=null,dPreviewTimer=null;
+async function dMusicPreview(button) {
+  if(dPreviewAudio){clearTimeout(dPreviewTimer);await dPreviewAudio.close();dPreviewAudio=null;button.textContent='▶ Escuchar muestra';return;}
+  const Audio=window.AudioContext || window.webkitAudioContext;
+  if(!Audio)return toast('Este navegador no permite escuchar la muestra.');
+  const audio=new Audio();
+  try {
+    await audio.resume();dMakeMusic(audio,audio.destination,10);dPreviewAudio=audio;
+    button.textContent='■ Detener muestra';
+    dPreviewTimer=setTimeout(()=>{if(dPreviewAudio===audio){dPreviewAudio=null;audio.close().catch(()=>{});button.textContent='▶ Escuchar muestra';}},10500);
+  }catch(err){await audio.close().catch(()=>{});throw err;}
 }
 function dRounded(ctx,x,y,w,h,r,color) {
   ctx.fillStyle=color;ctx.beginPath();
@@ -202,12 +339,13 @@ function dFrame(ctx,canvas,video,clip,progress,index,count,closing=false,local=0
 }
 async function dExport() {
   if(dBusy)return;
+  if(dRec || dRecordPending)return toast('Detené la grabación de voz primero.');
   if(!dClips.length)return toast('Agregá al menos un clip.');
   if(!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream)return toast('Este navegador no permite grabar el montaje. Probá Chrome o Safari actualizado.');
   const s=dSettings,total=dClips.reduce((a,c)=>a+c.duration,0)+(s.closing?3:0);
   if(total>45 || dClips.some(c=>c.start<0 || c.duration<.2 || c.start+c.duration>c.length+.1))return toast('Revisá los tiempos. El montaje admite hasta 45 segundos.');
   if(['ai','piper'].includes(s.narration) && !dVoice)return toast('Generá la voz IA primero.');
-  if(s.narration==='file' && !dAudio)return toast('Elegí el archivo de audio.');
+  if(['file','rec'].includes(s.narration) && !dAudio)return toast('Agregá o grabá la narración primero.');
   dBusy=true;const b=$('[data-device=export]');if(b)b.disabled=true;
   let audio,stream,rec,vids=[];
   try {
@@ -219,7 +357,7 @@ async function dExport() {
     }
     if(['ai','piper'].includes(s.narration)) {
       const buf=audio.createBuffer(1,dVoice.samples.length,dVoice.rate);buf.copyToChannel(dVoice.samples,0);sound=buf;
-    } else if(s.narration==='file')sound=await audio.decodeAudioData(await dAudio.arrayBuffer());
+    } else if(['file','rec'].includes(s.narration))sound=await audio.decodeAudioData(await dAudio.arrayBuffer());
     if(sound && sound.duration>total+1)throw Error('La narración dura más que el montaje. Acortá el guion o alargá los clips.');
     dStatus('Preparando clips…');
     let current=await dPrepare(dClips[0]);vids.push(current);
@@ -232,7 +370,7 @@ async function dExport() {
     dFrame(ctx,canvas,current,dClips[0],0,0,dClips.length+(s.closing?1:0));
     rec.start();
     if(sound){const src=audio.createBufferSource();src.buffer=sound;src.connect(dest);src.start();}
-    if(s.music)makeMusic(audio,dest,total);
+    if(s.music)dMakeMusic(audio,dest,total);
     let elapsed=0,previous=null;
     for(let n=0;n<dClips.length;n++) {
       const clip=dClips[n],v=current;
@@ -286,8 +424,9 @@ document.addEventListener('input',e=>{
   if(el.dataset.dset) {
     dSettings[el.dataset.dset]=el.type==='checkbox'?el.checked:el.value;
     if(['script','voice','narration','piperVoice','pace'].includes(el.dataset.dset))dClearVoice();
+    if(['script','brand','closing','musicContext','musicStyle'].includes(el.dataset.dset))dUpdateMusicLabel();
   }
-  if(el.dataset.dclip){const c=dClips.find(x=>x.id===el.dataset.dclip);if(c)c[el.dataset.key]=el.type==='number'?Number(el.value):el.value;}
+  if(el.dataset.dclip){const c=dClips.find(x=>x.id===el.dataset.dclip);if(c)c[el.dataset.key]=el.type==='number'?Number(el.value):el.value;dUpdateMusicLabel();}
 });
 document.addEventListener('change',async e=>{
   const el=e.target;
@@ -296,9 +435,14 @@ document.addEventListener('change',async e=>{
     dImportQueue=dImportQueue.then(()=>dAddFiles(files)).catch(err=>toast(err.message));
     await dImportQueue;
   }
-  if(el.id==='dAudio'){dAudio=el.files[0] || null;dRefresh();}
+  if(el.id==='dAudio' && el.files[0]){try{await dSetAudio(el.files[0]);}catch(err){toast(err.message);}}
+  if(el.dataset.dset==='narration')dClearAudio();
   if(el.dataset.dset==='narration' || el.dataset.dset==='voice')dRefresh();
 });
+document.addEventListener('click',e=>{
+  const nav=e.target.closest('[data-page]');
+  if(nav && nav.dataset.page!=='editor' && dRec?.state==='recording')dRec.stop();
+},true);
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-device]');if(!b)return;
   const action=b.dataset.device,n=dClips.findIndex(c=>c.id===b.dataset.id);
@@ -306,6 +450,11 @@ document.addEventListener('click',async e=>{
   if(action==='remove' && n>=0){URL.revokeObjectURL(dClips[n].url);dClips.splice(n,1);dRefresh();return;}
   if(action==='up' && n>0){[dClips[n-1],dClips[n]]=[dClips[n],dClips[n-1]];dRefresh();return;}
   if(action==='down' && n>=0 && n<dClips.length-1){[dClips[n+1],dClips[n]]=[dClips[n],dClips[n+1]];dRefresh();return;}
-  try {if(action==='voice')await dGenerateVoice();if(action==='export')await dExport();}
+  try {
+    if(action==='musicPreview')await dMusicPreview(b);
+    if(action==='record')await dRecordVoice();
+    if(action==='voice')await dGenerateVoice();
+    if(action==='export'){if(dPreviewAudio){clearTimeout(dPreviewTimer);await dPreviewAudio.close();dPreviewAudio=null;b.textContent='Exportar video';}await dExport();}
+  }
   catch(err){toast(err.message || 'No se pudo completar la operación.');dStatus(err.message);dBusy=false;if(b)b.disabled=false;}
 });
