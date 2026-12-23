@@ -1,10 +1,10 @@
 let dClips=[],dAudio=null,dAudioUrl=null,dAudioDur=0,dRec=null,dRecordPending=false,dVoice=null,dWorker=null,dBusy=false,dImportQueue=Promise.resolve();
-const dSettings={brand:'',closing:'',accent:'#36d8eb',piperVoice:'claude',script:'',narration:'piper',delivery:'cheerful',syncCaptions:true,quality:'540',music:true,musicStyle:'auto',musicContext:'',musicVolume:25};
+const dSettings={brand:'',closing:'',accent:'#36d8eb',piperVoice:'daniela',azureRegion:'',script:'',narration:'piper',delivery:'cheerful',syncCaptions:true,quality:'540',music:true,musicStyle:'auto',musicContext:'',musicVolume:25};
 function renderVideoEditor(c) {
   if(!dSettings.brand)dSettings.brand=state.brand.name;
   const s=dSettings;
   c.innerHTML='<div class="eyebrow">PROCESAMIENTO EN TU DISPOSITIVO</div><h1>Editor de video</h1>'+
-    '<p class="lead">Creá un video vertical con fotos y videos. El montaje y la voz se procesan en este dispositivo.</p>'+
+    '<p class="lead">Creá un video vertical con fotos y videos. Piper procesa la voz en tu dispositivo. Tomás utiliza Azure si lo elegís.</p>'+
     '<div class="panel"><h2>1. Tus fotos y videos</h2><div class="row"><label class="file-pick" style="margin-top:12px">Agregar fotos<input id="dPhotos" type="file" accept="image/*" multiple></label>'+
     '<label class="file-pick" style="margin-top:12px">Agregar videos<input id="dVideos" type="file" accept="video/*,.mov,.mp4" multiple></label></div>'+
     '<p class="note">Podés agregar archivos de a uno o varios, en varias tandas. Hasta 12 archivos y 45 segundos. El audio original se silencia.</p>'+
@@ -15,18 +15,22 @@ function renderVideoEditor(c) {
     '<label>Texto de cierre (opcional)<input data-dset="closing" value="'+esc(s.closing)+'" maxlength="70"></label>'+
     '<label>Color de acento<input type="color" data-dset="accent" value="'+esc(s.accent)+'"></label>'+
     '<label>Resolución<select data-dset="quality"><option value="540" '+(s.quality==='540'?'selected':'')+'>540 × 960 · más liviano</option><option value="720" '+(s.quality==='720'?'selected':'')+'>720 × 1280</option></select></label></div>'+
-    '<div class="panel fields"><h2>3. Narración</h2><label>Fuente<select data-dset="narration" '+(dRec?'disabled':'')+'>'+[['piper','Piper · gratis'],['file','Mi archivo de audio'],['rec','Grabar mi voz'],['none','Sin narración']].map(([v,t])=>'<option value="'+v+'" '+(s.narration===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
-    (s.narration==='piper'?'<label>Estilo de voz<select data-dset="delivery">'+[['cheerful','Voz alegre · eventos y promociones'],['conversational','Conversacional · más suave']].map(([v,t])=>'<option value="'+v+'" '+(s.delivery===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label><p class="note">Usá ¿...? y ¡...! para marcar preguntas y énfasis.</p>':'')+
-    (s.narration==='piper'?'<label>Voz Piper<select data-dset="piperVoice">'+[['claude','Claude · español mexicano'],['daniela','Daniela · español argentino']].map(([v,t])=>'<option value="'+v+'" '+(s.piperVoice===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
+    '<div class="panel fields"><h2>3. Narración</h2><label>Fuente<select data-dset="narration" '+(dRec?'disabled':'')+'>'+[['piper','Daniela · argentina, local'],['azure','Tomás · argentino, Azure'],['file','Mi archivo de audio'],['rec','Grabar mi voz'],['none','Sin narración']].map(([v,t])=>'<option value="'+v+'" '+(s.narration===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
+    (['piper','azure'].includes(s.narration)?'<label>Estilo de voz<select data-dset="delivery">'+[['cheerful','Voz alegre · eventos y promociones'],['conversational','Conversacional · más suave']].map(([v,t])=>'<option value="'+v+'" '+(s.delivery===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label><p class="note">Usá ¿...? y ¡...! para marcar preguntas y énfasis.</p>':'')+
+    (s.narration==='azure'?'<p class="note">Tomás requiere un recurso Azure Speech. Al generar, el guion se envía a Microsoft. Revisá la cuota y el plan antes de usarlo.</p>'+
+      '<label>Región del recurso<input data-dset="azureRegion" value="'+esc(s.azureRegion)+'" placeholder="Ej. brazilsouth" autocapitalize="none"></label>'+
+      '<label>Clave de Speech<input id="dAzureKey" type="password" autocomplete="off"></label>'+
+      '<p class="note">Podés usar el nivel gratuito F0 si está disponible en tu cuenta. Consultá los <a href="https://azure.microsoft.com/en-us/pricing/details/speech/" target="_blank" rel="noopener">precios y cuotas</a>. La clave se usa para esta generación.</p>':'')+
+    (['piper','azure'].includes(s.narration)?(s.narration==='piper'?'<p class="note">Voz Piper · Daniela, español argentino.</p>':'')+
       '<label>Ritmo<select data-dset="pace">'+[['normal','Natural'],['slow','Más pausado'],['fast','Más ágil']].map(([v,t])=>'<option value="'+v+'" '+((s.pace || 'normal')===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
       '<label>Guion del narrador<textarea data-dset="script" maxlength="1200">'+esc(s.script)+'</textarea></label>'+
-      '<button class="secondary" data-device="voice" '+(dBusy?'disabled':'')+'>Generar voz Piper</button>'+
+      '<button class="secondary" data-device="voice" '+(dBusy?'disabled':'')+'>'+ (s.narration==='piper'?'Generar voz Piper':'Generar voz con Azure') +'</button>'+
       (dVoice?'<audio controls src="'+dVoice.url+'" style="width:100%"></audio><p class="note">Narración lista · '+dVoice.duration.toFixed(1)+' s</p>':'')+
-      '<p class="note">La primera vez se descarga la voz elegida. <a href="https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_AR/daniela/high/MODEL_CARD" target="_blank" rel="noopener">Daniela · créditos</a> · <a href="https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_MX/claude/high/MODEL_CARD" target="_blank" rel="noopener">Claude · créditos</a>.</p>':
+      (s.narration==='piper'?'<p class="note">La primera vez se descarga la voz. <a href="https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_AR/daniela/high/MODEL_CARD" target="_blank" rel="noopener">Daniela · créditos</a>.</p>':''):
       s.narration==='file'?'<label>Audio de narración<input id="dAudio" type="file" accept="audio/*"></label>':
       s.narration==='rec'?'<button class="secondary" data-device="record">'+(dRec?'■ Detener grabación':'● Grabar con el micrófono')+'</button><p class="note">El navegador pedirá permiso para usar el micrófono.</p>':'')+
       (['file','rec'].includes(s.narration) && dAudioUrl?'<audio controls src="'+dAudioUrl+'" style="width:100%"></audio><p class="note">Audio listo · '+dAudioDur.toFixed(1)+' s</p>':'')+
-    (s.narration==='piper'?'<label><span><input type="checkbox" data-dset="syncCaptions" style="width:auto" '+(s.syncCaptions?'checked':'')+'> Sincronizar texto con la narración</span></label><p class="note">Al generar la voz, cada frase aparece mientras se lee. Reemplaza los títulos de los clips durante la exportación.</p>':'')+
+    (['piper','azure'].includes(s.narration)?'<label><span><input type="checkbox" data-dset="syncCaptions" style="width:auto" '+(s.syncCaptions?'checked':'')+'> Sincronizar texto con la narración</span></label><p class="note">Al generar la voz, cada frase aparece mientras se lee. Reemplaza los títulos de los clips durante la exportación.</p>':'')+
     '</div><div class="panel fields"><h2>4. Música de fondo</h2>'+
     '<label><span><input type="checkbox" data-dset="music" style="width:auto" '+(s.music?'checked':'')+'> Agregar música instrumental</span></label>'+
     '<label>¿Qué estás promocionando? (opcional)<textarea data-dset="musicContext" maxlength="500" placeholder="Ej. cafetería artesanal, ambiente cálido">'+esc(s.musicContext)+'</textarea></label>'+
@@ -175,18 +179,58 @@ function dWav(samples,rate) {
   for(let i=0;i<samples.length;i++){const x=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true);}
   return new Blob([b],{type:'audio/wav'});
 }
+const dAzureRegions=new Set('southafricanorth eastasia southeastasia australiaeast centralindia japaneast japanwest koreacentral canadacentral canadaeast northeurope westeurope francecentral germanywestcentral italynorth norwayeast swedencentral switzerlandnorth switzerlandwest uksouth ukwest uaenorth brazilsouth qatarcentral centralus eastus eastus2 northcentralus southcentralus westcentralus westus westus2 westus3'.split(' '));
+function dAzureSentences(text){
+  return (text.match(/[^.!?…]+[.!?…]+|[^.!?…]+$/gu) || []).flatMap(s=>{
+    const words=s.trim().split(/\s+/u),parts=[];let part='';
+    for(const word of words){if(part && (part+' '+word).length>300){parts.push(part);part='';}part=part?part+' '+word:word;}
+    if(part)parts.push(part);return parts;
+  });
+}
+async function dAzureNarration(key,region,settings){
+  if(!key || !dAzureRegions.has(region))throw Error('Ingresá la clave y la región de tu recurso Azure Speech.');
+  const Audio=window.AudioContext || window.webkitAudioContext;
+  if(!Audio)throw Error('Este navegador no permite preparar el audio.');
+  const audio=new Audio(),parts=[],cues=[];let length=0;
+  const xml=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+  const sentences=dAzureSentences(settings.script),pace={slow:'-5%',fast:'+6%'}[settings.pace] || (settings.delivery==='cheerful'?'+2%':'0%');
+  try {
+    for(let i=0;i<sentences.length;i++){
+      dStatus('Generando voz con Azure · '+(i+1)+' de '+sentences.length+'…');
+      const ssml='<speak xmlns="http://www.w3.org/2001/10/synthesis" version="1.0" xml:lang="es-AR"><voice name="es-AR-TomasNeural"><prosody rate="'+pace+'">'+xml(sentences[i])+'</prosody></voice></speak>';
+      const response=await fetch('https://'+region+'.tts.speech.microsoft.com/cognitiveservices/v1',{
+        method:'POST',headers:{'Ocp-Apim-Subscription-Key':key,'Content-Type':'application/ssml+xml','X-Microsoft-OutputFormat':'riff-24khz-16bit-mono-pcm'},body:ssml
+      });
+      if(!response.ok)throw Error('Azure no pudo generar la voz ('+response.status+'). Revisá la región, la clave y la cuota.');
+      const decoded=await audio.decodeAudioData(await response.arrayBuffer()),samples=decoded.getChannelData(0).slice();
+      cues.push({text:sentences[i],start:length/audio.sampleRate,end:(length+samples.length)/audio.sampleRate});
+      const pause=i<sentences.length-1?Math.round(audio.sampleRate*.07):0;
+      parts.push({samples,pause});length+=samples.length+pause;
+    }
+    if(!length)throw Error('Azure no devolvió audio.');
+    const samples=new Float32Array(length);let at=0;
+    for(const part of parts){samples.set(part.samples,at);at+=part.samples.length+part.pause;}
+    return {samples,rate:audio.sampleRate,cues};
+  }finally{await audio.close();}
+}
 async function dGenerateVoice() {
   if(dBusy)return;
   if(!dSettings.script.trim())return toast('Escribí el guion primero.');
-  if(!globalThis.Worker)return toast('Este navegador no admite el modelo de voz.');
+  if(dSettings.narration==='piper' && !globalThis.Worker)return toast('Este navegador no admite el modelo de voz.');
+  const azureKey=$('#dAzureKey')?.value.trim(),region=dSettings.azureRegion.trim().toLowerCase();
+  if(dSettings.narration==='azure' && (!azureKey || !dAzureRegions.has(region)))return toast('Ingresá la clave y la región de Azure Speech.');
   dBusy=true;dStatus('Iniciando voz IA…');const button=$('[data-device=voice]');if(button)button.disabled=true;
   try {
-    dWorker=new Worker(new URL('./piper-worker.js?v=6',document.baseURI),{type:'module'});
-    const data=await new Promise((resolve,reject)=>{
-      dWorker.onmessage=({data})=>{if(data.type==='progress')dStatus(data.text);else if(data.type==='audio')resolve(data);else if(data.type==='error')reject(Error(data.text));};
-      dWorker.onerror=()=>reject(Error('No se pudo iniciar el modelo de voz.'));
-      dWorker.postMessage({text:dSettings.script,piperVoice:dSettings.piperVoice,pace:dSettings.pace || 'normal',delivery:dSettings.delivery});
-    });
+    let data;
+    if(dSettings.narration==='azure')data=await dAzureNarration(azureKey,region,{...dSettings});
+    else {
+      dWorker=new Worker(new URL('./piper-worker.js?v=7',document.baseURI),{type:'module'});
+      data=await new Promise((resolve,reject)=>{
+        dWorker.onmessage=({data})=>{if(data.type==='progress')dStatus(data.text);else if(data.type==='audio')resolve(data);else if(data.type==='error')reject(Error(data.text));};
+        dWorker.onerror=()=>reject(Error('No se pudo iniciar el modelo de voz.'));
+        dWorker.postMessage({text:dSettings.script,piperVoice:'daniela',pace:dSettings.pace || 'normal',delivery:dSettings.delivery});
+      });
+    }
     dClearVoice();const blob=dWav(data.samples,data.rate);
     dVoice={samples:data.samples,rate:data.rate,cues:data.cues || [],duration:data.samples.length/data.rate,url:URL.createObjectURL(blob)};
     dAutoMontage();dAutoStory();
@@ -352,9 +396,9 @@ async function dExport() {
   if(!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream)return toast('Este navegador no permite grabar el montaje. Probá Chrome o Safari actualizado.');
   const s=dSettings,total=dClips.reduce((a,c)=>a+c.duration,0)+(s.closing?3:0);
   if(total>45 || dClips.some(c=>c.start<0 || c.duration<.2 || c.start+c.duration>c.length+.1))return toast('Revisá los tiempos. El montaje admite hasta 45 segundos.');
-  if(s.narration==='piper' && !dVoice)return toast('Generá la voz Piper primero.');
+  if(['piper','azure'].includes(s.narration) && !dVoice)return toast('Generá la narración primero.');
   if(['file','rec'].includes(s.narration) && !dAudio)return toast('Agregá o grabá la narración primero.');
-  const captions=s.syncCaptions && s.narration==='piper' && dVoice?.cues?.length?dVoice.cues:null;
+  const captions=s.syncCaptions && ['piper','azure'].includes(s.narration) && dVoice?.cues?.length?dVoice.cues:null;
   if(captions && dClips.reduce((a,c)=>a+c.duration,0)+.1<dVoice.duration)return toast('El montaje queda corto para los subtítulos. Usá Crear montaje automático.');
   dBusy=true;const b=$('[data-device=export]');if(b)b.disabled=true;
   let audio,stream,rec,vids=[];
@@ -365,7 +409,7 @@ async function dExport() {
       if(!Audio)throw Error('Este navegador no admite la mezcla de audio.');
       audio=new Audio();await audio.resume();dest=audio.createMediaStreamDestination();
     }
-    if(s.narration==='piper') {
+    if(['piper','azure'].includes(s.narration)) {
       const buf=audio.createBuffer(1,dVoice.samples.length,dVoice.rate);buf.copyToChannel(dVoice.samples,0);sound=buf;
     } else if(['file','rec'].includes(s.narration))sound=await audio.decodeAudioData(await dAudio.arrayBuffer());
     if(sound && sound.duration>total+1)throw Error('La narración dura más que el montaje. Acortá el guion o alargá los clips.');
@@ -435,7 +479,7 @@ document.addEventListener('input',e=>{
   const el=e.target;
   if(el.dataset.dset) {
     dSettings[el.dataset.dset]=el.type==='checkbox'?el.checked:el.value;
-    if(['script','narration','piperVoice','pace','delivery'].includes(el.dataset.dset))dClearVoice();
+    if(['script','narration','piperVoice','pace','delivery','azureRegion'].includes(el.dataset.dset))dClearVoice();
     if(['script','brand','closing','musicContext','musicStyle'].includes(el.dataset.dset))dUpdateMusicLabel();
   }
   if(el.dataset.dclip){const c=dClips.find(x=>x.id===el.dataset.dclip);if(c)c[el.dataset.key]=el.type==='number'?Number(el.value):el.value;dUpdateMusicLabel();}

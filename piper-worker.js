@@ -6066,10 +6066,10 @@ function voicedPeriods(samples, rate) {
   }
   return { frames, hop };
 }
-function expressivePitch(samples, rate, kind, style) {
+function expressivePitch(samples, rate, kind, style, strength) {
   const { frames, hop } = voicedPeriods(samples, rate), sum = new Float32Array(samples.length), weights = new Float32Array(samples.length);
   const out = Float32Array.from(samples);
-  const amount = style === "cheerful" ? 1 : 0.65;
+  const amount = (style === "cheerful" ? 1 : 0.65) * strength;
   const contour = (t) => kind === "question" ? 2.1 * amount * smoothStep((t - 0.48) / 0.46) : 1.65 * amount * Math.sin(Math.PI * Math.min(1, t / 0.95));
   let first = 0;
   while (first < frames.length) {
@@ -6126,9 +6126,9 @@ function expressivePitch(samples, rate, kind, style) {
   }
   return out;
 }
-function applyExpression(samples, kind = "normal", style = "cheerful", rate = 22050) {
+function applyExpression(samples, kind = "normal", style = "cheerful", rate = 22050, strength = 1) {
   if (kind === "normal" || samples.length < rate * 0.06) return Float32Array.from(samples);
-  const out = expressivePitch(samples, rate, kind, style);
+  const out = expressivePitch(samples, rate, kind, style, strength);
   let peak = 0;
   for (let i = 0; i < out.length; i++) {
     const t = i / out.length;
@@ -6143,7 +6143,7 @@ function applyExpression(samples, kind = "normal", style = "cheerful", rate = 22
 
 // piper-worker.js
 var root = "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/";
-var models = { claude: root + "es_MX/claude/high/es_MX-claude-high.onnx", daniela: root + "es_AR/daniela/high/es_AR-daniela-high.onnx" };
+var models = { daniela: root + "es_AR/daniela/high/es_AR-daniela-high.onnx" };
 I.wasm.numThreads = 1;
 I.wasm.wasmPaths = new URL("./vendor/", self.location.href).href;
 var loaded;
@@ -6180,7 +6180,7 @@ async function download(url) {
   return bytes;
 }
 async function load(voice) {
-  const base = models[voice] || models.claude;
+  const base = models.daniela;
   if (!loaded) loaded = (async () => {
     const config = JSON.parse(new TextDecoder().decode(await download(base + ".json")));
     const model = await download(base);
@@ -6201,12 +6201,12 @@ function phonemeIds(text, map) {
 function preparePhrases(text) {
   return prepareSpeech(text);
 }
-function softenEdges(samples, rate) {
+function softenEdges(samples, rate, pace) {
   let first = 0, last = samples.length - 1;
   while (first < last && Math.abs(samples[first]) < 3e-3) first++;
   while (last > first && Math.abs(samples[last]) < 3e-3) last--;
-  first = Math.max(0, first - Math.round(rate * 0.03));
-  last = Math.min(samples.length - 1, last + Math.round(rate * 0.06));
+  first = Math.max(0, first - Math.round(rate * (pace === "fast" ? 0.015 : 0.03)));
+  last = Math.min(samples.length - 1, last + Math.round(rate * (pace === "fast" ? 0.025 : 0.06)));
   const out = samples.slice(first, last + 1), fade = Math.min(Math.round(rate * 6e-3), Math.floor(out.length / 2));
   for (let i = 0; i < fade; i++) {
     out[i] *= i / fade;
@@ -6222,7 +6222,7 @@ self.onmessage = async ({ data }) => {
     const { config, session } = await load(data.piperVoice);
     const es = await espeak_ng_default({
       locateFile: (name) => new URL("./vendor/" + name, self.location.href).href,
-      arguments: ["--phonout", "generated", '--sep=""', "-q", "-b", "1", "--ipa=2", "-v", config.espeak.voice, phrases.map((p) => pronunciationWords(p.words)).join(", ")]
+      arguments: ["--phonout", "generated", '--sep=""', "-q", "-b", "1", "--ipa=2", "-v", "es-419", phrases.map((p) => pronunciationWords(p.words)).join(", ")]
     });
     const lines = es.FS.readFile("generated", { encoding: "utf8" }).trim().split(/\n+/).map((s) => s.trim()).filter(Boolean);
     const phonemes = naturalSpeechChunks(clarifySpanishPhonemes(lines, phrases), phrases);
@@ -6236,12 +6236,13 @@ self.onmessage = async ({ data }) => {
       const feeds = {
         input: new W("int64", BigInt64Array.from(ids, BigInt), [1, ids.length]),
         input_lengths: new W("int64", BigInt64Array.of(BigInt(ids.length)), [1]),
-        scales: new W("float32", Float32Array.of(infer.noise_scale, infer.length_scale * ({ slow: 1.08, fast: 0.93 }[data.pace] || 1) * (data.delivery === "cheerful" ? 0.96 : 1), infer.noise_w * (data.delivery === "cheerful" ? 1.05 : 1)), [3])
+        scales: new W("float32", Float32Array.of(infer.noise_scale, infer.length_scale * (data.pace === "slow" ? 1.05 : 1), infer.noise_w), [3])
       };
       if (config.num_speakers > 1) feeds.sid = new W("int64", BigInt64Array.of(0n), [1]);
       const output = await session.run(feeds);
-      const samples2 = applyExpression(softenEdges(output[session.outputNames[0]].data, rate), phonemes[i].kind, data.delivery, rate);
-      const pause = i < phonemes.length - 1 ? Math.round(rate * { question: 0.19, exclamation: 0.17, normal: 0.12 }[phonemes[i].kind]) : 0;
+      const samples2 = applyExpression(softenEdges(output[session.outputNames[0]].data, rate, data.pace), phonemes[i].kind, data.delivery, rate, data.pace === "fast" ? 0.75 : 1);
+      const pauses = data.pace === "fast" ? { question: 0.12, exclamation: 0.11, normal: 0.065 } : data.pace === "slow" ? { question: 0.24, exclamation: 0.22, normal: 0.17 } : { question: 0.19, exclamation: 0.17, normal: 0.12 };
+      const pause = i < phonemes.length - 1 ? Math.round(rate * pauses[phonemes[i].kind]) : 0;
       cues.push({ text: phonemes[i].caption, start: length / rate, end: (length + samples2.length) / rate });
       parts.push({ samples: samples2, pause });
       length += samples2.length + pause;
