@@ -70815,53 +70815,64 @@ var ESpeakNG = (() => {
 var espeak_ng_default = ESpeakNG;
 
 // narration-prosody.js
+function prepareSpeech(text) {
+  const tokens = String(text).normalize("NFC").match(/[¿¡]|[,.!?;:…\n]+|[^¿¡,.!?;:…\n]+/gu) || [];
+  const phrases = [];
+  let words = "", opening = "";
+  function flush(ending) {
+    const clean = words.replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/gu, " ").trim();
+    if (clean) phrases.push({ words: clean, ending, opening });
+    words = "";
+    opening = "";
+  }
+  for (const token of tokens) {
+    if (token === "\xBF" || token === "\xA1") {
+      if (words.trim()) flush(",");
+      opening = token;
+    } else if (/^[,.!?;:…\n]+$/u.test(token)) {
+      const ending = token.includes("?") ? "?" : token.includes("!") ? "!" : /[.…\n]/u.test(token) ? "." : ",";
+      flush(ending);
+    } else words += token;
+  }
+  if (words.trim()) flush(".");
+  return phrases;
+}
 function speechChunks(lines, phrases, maxLength = 180) {
   const chunks = [];
   for (let i3 = 0; i3 < lines.length; i3++) {
     const words = lines[i3].trim().split(/\s+/u).filter(Boolean);
-    let text = "";
     const ending = phrases[i3]?.ending || ".";
-    const push = (mark) => {
-      if (text) {
-        chunks.push({ text: text + mark, kind: mark === "?" ? "question" : mark === "!" ? "exclamation" : "normal" });
-        text = "";
-      }
-    };
+    const groups = [];
+    let group = [];
     for (const word of words) {
-      if (text && (text + " " + word).length > maxLength) push(",");
-      text = text ? text + " " + word : word;
+      if (group.length && (group.join(" ") + " " + word).length > maxLength) {
+        groups.push(group);
+        group = [];
+      }
+      group.push(word);
     }
-    push(ending);
+    if (group.length) groups.push(group);
+    const original = (phrases[i3]?.words || "").split(/\s+/u).filter(Boolean);
+    let used = 0, spoken = 0;
+    groups.forEach((g3, n2) => {
+      const last = n2 === groups.length - 1, mark = last ? ending : ",";
+      spoken += g3.length;
+      const until = last ? original.length : Math.round(original.length * spoken / words.length);
+      let caption = original.slice(used, until).join(" ");
+      used = until;
+      if (caption && n2 === 0) caption = (phrases[i3]?.opening ?? (ending === "?" ? "\xBF" : ending === "!" ? "\xA1" : "")) + caption;
+      if (caption && last) caption += ending;
+      chunks.push({ text: g3.join(" ") + mark, caption, kind: mark === "?" ? "question" : mark === "!" ? "exclamation" : "normal" });
+    });
   }
   return chunks;
 }
 function applyExpression(samples, kind = "normal", style = "cheerful") {
-  if (samples.length < 2) return samples;
-  let first = 0, last = samples.length - 1, peak = 0;
+  let peak = 0;
   for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
-  while (first < last && Math.abs(samples[first]) < 0.012) first++;
-  while (last > first && Math.abs(samples[last]) < 0.012) last--;
-  if (last - first < 100) return samples;
-  const cheerful = style === "cheerful";
-  const smooth = (x2) => {
-    x2 = Math.max(0, Math.min(1, x2));
-    return x2 * x2 * (3 - 2 * x2);
-  };
   const emphatic = kind === "exclamation";
-  const gain = Math.min(emphatic ? cheerful ? 1.28 : 1.16 : 1, peak > 0 ? (emphatic ? 0.96 : 0.82) / peak : 1);
-  const output = new Float32Array(Math.ceil(samples.length * 1.25));
-  let pos = 0, n2 = 0;
-  while (pos < samples.length - 1 && n2 < output.length) {
-    const t2 = Math.max(0, Math.min(1, (pos - first) / (last - first)));
-    let semitones = -0.55 * t2;
-    if (cheerful) semitones += 0.65 + 1.15 * Math.sin(Math.PI * t2);
-    if (kind === "question") semitones += 3.8 * smooth((t2 - 0.38) / 0.62);
-    if (kind === "exclamation") semitones += (cheerful ? 3.1 : 2.1) * Math.sin(Math.PI * Math.min(1, t2 / 0.9)) - 0.55 * t2;
-    const i3 = Math.floor(pos), f3 = pos - i3;
-    output[n2++] = (samples[i3] * (1 - f3) + samples[i3 + 1] * f3) * gain;
-    pos += Math.pow(2, semitones / 12);
-  }
-  return output.slice(0, n2);
+  const gain = Math.min(emphatic ? style === "cheerful" ? 1.25 : 1.14 : 1, peak > 0 ? 0.96 / peak : 1);
+  return Float32Array.from(samples, (s3) => s3 * gain);
 }
 
 // voice-worker.js
@@ -70870,15 +70881,7 @@ __webpack_exports__env.backends.onnx.wasm.numThreads = 1;
 __webpack_exports__env.backends.onnx.wasm.wasmPaths = new URL("./vendor/", self.location.href).href;
 var model;
 function prepareNarration(text) {
-  const parts = text.normalize("NFC").replace(/[¿¡]/gu, "").split(/([,.!?;:…]+)/u);
-  const phrases = [];
-  for (let i3 = 0; i3 < parts.length; i3 += 2) {
-    const words = parts[i3].replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/gu, " ").trim();
-    const mark = parts[i3 + 1] || "";
-    const ending = mark.includes("?") ? "?" : mark.includes("!") ? "!" : !mark || /[.…]/u.test(mark) ? "." : ",";
-    if (words) phrases.push({ words, ending });
-  }
-  return phrases;
+  return prepareSpeech(text);
 }
 async function getModel() {
   if (!model) model = M3.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
@@ -70908,7 +70911,7 @@ self.onmessage = async ({ data }) => {
     const lines = phonemes.split(/\n+/).map((p3) => p3.replace(/[^\p{L}\p{M}\sˈˌːˑ]/gu, " ").replace(/\s+/gu, " ").trim()).filter(Boolean);
     const chunks = speechChunks(lines, phrases, 200);
     if (!chunks.length) throw Error("No se pudo pronunciar el guion.");
-    const parts = [];
+    const parts = [], cues = [];
     let length = 0, rate = 24e3;
     for (let n2 = 0; n2 < chunks.length; n2++) {
       self.postMessage({ type: "progress", text: "Generando narraci\xF3n " + (n2 + 1) + " de " + chunks.length + "\u2026" });
@@ -70917,6 +70920,7 @@ self.onmessage = async ({ data }) => {
       const samples = applyExpression(audio.audio, chunks[n2].kind, data.delivery);
       rate = audio.sampling_rate || 24e3;
       const pause = n2 < chunks.length - 1 ? Math.round(rate * { question: 0.19, exclamation: 0.17, normal: 0.12 }[chunks[n2].kind]) : 0;
+      cues.push({ text: chunks[n2].caption, start: length / rate, end: (length + samples.length) / rate });
       parts.push({ samples, pause });
       length += samples.length + pause;
     }
@@ -70926,7 +70930,7 @@ self.onmessage = async ({ data }) => {
       result.set(part.samples, at);
       at += part.samples.length + part.pause;
     }
-    self.postMessage({ type: "audio", samples: result, rate }, [result.buffer]);
+    self.postMessage({ type: "audio", samples: result, rate, cues }, [result.buffer]);
   } catch (e2) {
     self.postMessage({ type: "error", text: "No se pudo generar la voz. Revis\xE1 la conexi\xF3n y la memoria disponible. " + (e2.message || "") });
   }

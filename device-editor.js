@@ -1,5 +1,5 @@
 let dClips=[],dAudio=null,dAudioUrl=null,dAudioDur=0,dRec=null,dRecordPending=false,dVoice=null,dWorker=null,dBusy=false,dImportQueue=Promise.resolve();
-const dSettings={brand:'',closing:'',accent:'#36d8eb',voice:'ef_dora',piperVoice:'claude',script:'',narration:'piper',delivery:'cheerful',quality:'540',music:true,musicStyle:'auto',musicContext:'',musicVolume:25};
+const dSettings={brand:'',closing:'',accent:'#36d8eb',voice:'ef_dora',piperVoice:'claude',script:'',narration:'piper',delivery:'cheerful',syncCaptions:true,quality:'540',music:true,musicStyle:'auto',musicContext:'',musicVolume:25};
 function renderVideoEditor(c) {
   if(!dSettings.brand)dSettings.brand=state.brand.name;
   const s=dSettings;
@@ -16,7 +16,7 @@ function renderVideoEditor(c) {
     '<label>Color de acento<input type="color" data-dset="accent" value="'+esc(s.accent)+'"></label>'+
     '<label>Resolución<select data-dset="quality"><option value="540" '+(s.quality==='540'?'selected':'')+'>540 × 960 · más liviano</option><option value="720" '+(s.quality==='720'?'selected':'')+'>720 × 1280</option></select></label></div>'+
     '<div class="panel fields"><h2>3. Narración</h2><label>Fuente<select data-dset="narration" '+(dRec?'disabled':'')+'>'+[['piper','Piper · gratis'],['ai','Kokoro · voz IA local'],['file','Mi archivo de audio'],['rec','Grabar mi voz'],['none','Sin narración']].map(([v,t])=>'<option value="'+v+'" '+(s.narration===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
-    (['piper','ai'].includes(s.narration)?'<label>Interpretación<select data-dset="delivery">'+[['cheerful','Alegre · eventos y promociones'],['conversational','Conversacional · más suave']].map(([v,t])=>'<option value="'+v+'" '+(s.delivery===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label><p class="note">Usá ¿...? para subir la entonación y ¡...! para remarcar con más fuerza.</p>':'')+
+    (['piper','ai'].includes(s.narration)?'<label>Estilo de voz<select data-dset="delivery">'+[['cheerful','Voz alegre · eventos y promociones'],['conversational','Conversacional · más suave']].map(([v,t])=>'<option value="'+v+'" '+(s.delivery===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label><p class="note">La voz conserva su tono original. Usá ¿...? y ¡...! para marcar preguntas y énfasis.</p>':'')+
     (s.narration==='ai'?'<label>Voz en español<select data-dset="voice">'+[['ef_dora','Dora'],['em_alex','Alex'],['em_santa','Santa']].map(([v,t])=>'<option value="'+v+'" '+(s.voice===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
       '<label>Guion del narrador<textarea data-dset="script" maxlength="1200">'+esc(s.script)+'</textarea></label>'+
       '<button class="secondary" data-device="voice" '+(dBusy?'disabled':'')+'>✦ Generar voz IA</button>'+
@@ -31,6 +31,7 @@ function renderVideoEditor(c) {
       s.narration==='file'?'<label>Audio de narración<input id="dAudio" type="file" accept="audio/*"></label>':
       s.narration==='rec'?'<button class="secondary" data-device="record">'+(dRec?'■ Detener grabación':'● Grabar con el micrófono')+'</button><p class="note">El navegador pedirá permiso para usar el micrófono.</p>':'')+
       (['file','rec'].includes(s.narration) && dAudioUrl?'<audio controls src="'+dAudioUrl+'" style="width:100%"></audio><p class="note">Audio listo · '+dAudioDur.toFixed(1)+' s</p>':'')+
+    (['piper','ai'].includes(s.narration)?'<label><span><input type="checkbox" data-dset="syncCaptions" style="width:auto" '+(s.syncCaptions?'checked':'')+'> Sincronizar texto con la narración</span></label><p class="note">Al generar la voz, cada frase aparece mientras se lee. Reemplaza los títulos de los clips durante la exportación.</p>':'')+
     '</div><div class="panel fields"><h2>4. Música de fondo</h2>'+
     '<label><span><input type="checkbox" data-dset="music" style="width:auto" '+(s.music?'checked':'')+'> Agregar música instrumental</span></label>'+
     '<label>¿Qué estás promocionando? (opcional)<textarea data-dset="musicContext" maxlength="500" placeholder="Ej. cafetería artesanal, ambiente cálido">'+esc(s.musicContext)+'</textarea></label>'+
@@ -84,7 +85,8 @@ function dAutoMontage() {
   const available=45-(dSettings.closing?3:0);
   const voiceDuration=dVoice?.duration || (['file','rec'].includes(dSettings.narration)?dAudioDur:0);
   const caps=dClips.map(c=>c.kind==='image'?available:Math.floor(Math.max(0,c.length-c.start)*10)/10);
-  const target=Math.min(available,Math.max(dClips.length*4,voiceDuration?Math.ceil((voiceDuration+.5-(dSettings.closing?3:0))*10)/10:0));
+  const closingCredit=dSettings.syncCaptions && dVoice?.cues?.length?0:(dSettings.closing?3:0);
+  const target=Math.min(available,Math.max(dClips.length*4,voiceDuration?Math.ceil((voiceDuration+.5-closingCredit)*10)/10:0));
   const times=dClips.map((c,i)=>Math.min(2,caps[i]));
   let remaining=Math.max(0,Math.floor((target-times.reduce((a,b)=>a+b,0))*10+.001));
   while(remaining>0){
@@ -184,14 +186,14 @@ async function dGenerateVoice() {
   if(!globalThis.Worker)return toast('Este navegador no admite el modelo de voz.');
   dBusy=true;dStatus('Iniciando voz IA…');const button=$('[data-device=voice]');if(button)button.disabled=true;
   try {
-    dWorker=new Worker(new URL(dSettings.narration==='piper'?'./piper-worker.js?v=3':'./voice-worker.js?v=6',document.baseURI),{type:'module'});
+    dWorker=new Worker(new URL(dSettings.narration==='piper'?'./piper-worker.js?v=4':'./voice-worker.js?v=7',document.baseURI),{type:'module'});
     const data=await new Promise((resolve,reject)=>{
       dWorker.onmessage=({data})=>{if(data.type==='progress')dStatus(data.text);else if(data.type==='audio')resolve(data);else if(data.type==='error')reject(Error(data.text));};
       dWorker.onerror=()=>reject(Error('No se pudo iniciar el modelo de voz.'));
       dWorker.postMessage({text:dSettings.script,voice:dSettings.voice,piperVoice:dSettings.piperVoice,pace:dSettings.pace || 'normal',delivery:dSettings.delivery});
     });
     dClearVoice();const blob=dWav(data.samples,data.rate);
-    dVoice={samples:data.samples,rate:data.rate,duration:data.samples.length/data.rate,url:URL.createObjectURL(blob)};
+    dVoice={samples:data.samples,rate:data.rate,cues:data.cues || [],duration:data.samples.length/data.rate,url:URL.createObjectURL(blob)};
     dAutoMontage();dAutoStory();
     toast('Voz lista');
   }finally{dWorker?.terminate();dWorker=null;dBusy=false;dRefresh();}
@@ -299,7 +301,15 @@ function dLines(ctx,text,width,max=4) {
   }
   if(line)lines.push(line);return lines.slice(0,max);
 }
-function dFrame(ctx,canvas,video,clip,progress,index,count,closing=false,local=0) {
+function dCaptionAt(time,cues) {
+  if(!cues?.length || time<0)return '';
+  for(let i=0;i<cues.length;i++){
+    const cue=cues[i],until=cues[i+1]?.start ?? cue.end;
+    if(time>=cue.start && time<until)return cue.text || '';
+  }
+  return '';
+}
+function dFrame(ctx,canvas,video,clip,progress,index,count,closing=false,local=0,caption=null) {
   const W=1080,H=1920,s=dSettings;
   ctx.save();ctx.scale(canvas.width/W,canvas.height/H);ctx.fillStyle='#181a22';ctx.fillRect(0,0,W,H);
   if(!closing && video && (video.videoWidth || video.naturalWidth)) {
@@ -321,14 +331,16 @@ function dFrame(ctx,canvas,video,clip,progress,index,count,closing=false,local=0
     ctx.textBaseline='top';ctx.font='bold 38px Arial, sans-serif';ctx.fillStyle='white';
     const label=clip.label || s.brand;
     if(label){ctx.fillStyle=s.accent;ctx.fillRect(74,210,42,5);ctx.fillStyle='white';ctx.fillText(label.slice(0,30),74,235);}
-    ctx.font='800 104px Arial, sans-serif';
-    const lines=dLines(ctx,clip.headline,920,4);
+    const headline=caption===null?clip.headline:caption;
+    const size=caption===null?104:headline.length>65?64:headline.length>38?76:92;
+    ctx.font='800 '+size+'px Arial, sans-serif';
+    const lines=dLines(ctx,headline,920,5);
     lines.forEach((line,n)=>{
       ctx.fillStyle='#ffffff';ctx.shadowColor='#000a';ctx.shadowBlur=12;
-      ctx.fillText(line,74,1090+n*114);
+      ctx.fillText(line,74,Math.min(1090,1690-lines.length*(size+10))+n*(size+10));
     });
     ctx.shadowBlur=0;
-    if(clip.subtitle){ctx.font='bold 43px Arial, sans-serif';ctx.fillStyle=s.accent;dLines(ctx,clip.subtitle,920,2).forEach((line,n)=>ctx.fillText(line,74,Math.min(1680,1120+lines.length*114)+n*50));}
+    if(caption===null && clip.subtitle){ctx.font='bold 43px Arial, sans-serif';ctx.fillStyle=s.accent;dLines(ctx,clip.subtitle,920,2).forEach((line,n)=>ctx.fillText(line,74,Math.min(1680,1120+lines.length*114)+n*50));}
   } else if(closing) {
     const g=ctx.createLinearGradient(0,0,W,H);g.addColorStop(0,'#172c39');g.addColorStop(1,'#34233d');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
     ctx.textAlign='center';ctx.textBaseline='top';ctx.font='900 100px Impact, "Arial Black", sans-serif';ctx.fillStyle='white';
@@ -347,6 +359,8 @@ async function dExport() {
   if(total>45 || dClips.some(c=>c.start<0 || c.duration<.2 || c.start+c.duration>c.length+.1))return toast('Revisá los tiempos. El montaje admite hasta 45 segundos.');
   if(['ai','piper'].includes(s.narration) && !dVoice)return toast('Generá la voz IA primero.');
   if(['file','rec'].includes(s.narration) && !dAudio)return toast('Agregá o grabá la narración primero.');
+  const captions=s.syncCaptions && ['ai','piper'].includes(s.narration) && dVoice?.cues?.length?dVoice.cues:null;
+  if(captions && dClips.reduce((a,c)=>a+c.duration,0)+.1<dVoice.duration)return toast('El montaje queda corto para los subtítulos. Usá Crear montaje automático.');
   dBusy=true;const b=$('[data-device=export]');if(b)b.disabled=true;
   let audio,stream,rec,vids=[];
   try {
@@ -368,15 +382,16 @@ async function dExport() {
     rec=dRecorder(stream);const pieces=[];let recordingError=null;
     const finished=new Promise(resolve=>{rec.ondataavailable=e=>{if(e.data.size)pieces.push(e.data);};rec.onstop=resolve;rec.onerror=()=>{recordingError=Error('Falló la grabación. Probá 540p u otro navegador.');};});
     if(dClips[0].kind!=='image')await current.play();
-    dFrame(ctx,canvas,current,dClips[0],0,0,dClips.length+(s.closing?1:0));
+    dFrame(ctx,canvas,current,dClips[0],0,0,dClips.length+(s.closing?1:0),false,0,captions?dCaptionAt(0,captions):null);
     rec.start();
+    const timelineStart=performance.now();
     if(sound){const src=audio.createBufferSource();src.buffer=sound;src.connect(dest);src.start();}
     if(s.music)dMakeMusic(audio,dest,total);
     let elapsed=0,previous=null;
     for(let n=0;n<dClips.length;n++) {
       const clip=dClips[n],v=current;
       const next=n+1<dClips.length?dPrepare(dClips[n+1]).then(video=>({video}),error=>({error})):null;
-      const start=performance.now();
+      const start=timelineStart+elapsed*1000;
       await new Promise((resolve,reject)=>{
         const hidden=()=>{if(document.hidden){cleanup();reject(Error('La página quedó en segundo plano. Volvé a exportar con la pestaña visible.'));}};
         const cleanup=()=>document.removeEventListener('visibilitychange',hidden);
@@ -384,9 +399,10 @@ async function dExport() {
         function frame(now) {
           try{
             if(recordingError || rec.state==='inactive')throw recordingError || Error('La grabación se detuvo antes de terminar.');
-            const local=Math.min(clip.duration,(now-start)/1000),p=(elapsed+local)/total;
-            dFrame(ctx,canvas,v,clip,p,n,dClips.length+(s.closing?1:0),false,local/clip.duration);
-            if(previous && local<.3){ctx.save();ctx.globalAlpha=1-local/.3;ctx.drawImage(previous,0,0);ctx.restore();}
+            const local=Math.max(0,Math.min(clip.duration,(now-start)/1000)),p=(elapsed+local)/total;
+            const caption=captions?dCaptionAt((now-timelineStart)/1000,captions):null;
+            dFrame(ctx,canvas,v,clip,p,n,dClips.length+(s.closing?1:0),false,local/clip.duration,caption);
+            if(previous && !captions && local<.3){ctx.save();ctx.globalAlpha=1-local/.3;ctx.drawImage(previous,0,0);ctx.restore();}
             dStatus('Exportando… '+Math.round(p*100)+'%');
             if(local<clip.duration)requestAnimationFrame(frame);else {cleanup();resolve();}
           }catch(err){cleanup();reject(err);}
@@ -402,7 +418,7 @@ async function dExport() {
       }
     }
     if(s.closing) {
-      const start=performance.now();
+      const start=timelineStart+elapsed*1000;
       await new Promise(resolve=>{function frame(now){dFrame(ctx,canvas,null,null,1,0,0,true);if(now-start<3000)requestAnimationFrame(frame);else resolve();}requestAnimationFrame(frame);});
     }
     if(rec.state!=='inactive')rec.stop();await finished;

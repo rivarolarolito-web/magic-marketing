@@ -5942,53 +5942,64 @@ var ESpeakNG = (() => {
 var espeak_ng_default = ESpeakNG;
 
 // narration-prosody.js
+function prepareSpeech(text) {
+  const tokens = String(text).normalize("NFC").match(/[¿¡]|[,.!?;:…\n]+|[^¿¡,.!?;:…\n]+/gu) || [];
+  const phrases = [];
+  let words = "", opening = "";
+  function flush(ending) {
+    const clean = words.replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/gu, " ").trim();
+    if (clean) phrases.push({ words: clean, ending, opening });
+    words = "";
+    opening = "";
+  }
+  for (const token of tokens) {
+    if (token === "\xBF" || token === "\xA1") {
+      if (words.trim()) flush(",");
+      opening = token;
+    } else if (/^[,.!?;:…\n]+$/u.test(token)) {
+      const ending = token.includes("?") ? "?" : token.includes("!") ? "!" : /[.…\n]/u.test(token) ? "." : ",";
+      flush(ending);
+    } else words += token;
+  }
+  if (words.trim()) flush(".");
+  return phrases;
+}
 function speechChunks(lines, phrases, maxLength = 180) {
   const chunks = [];
   for (let i = 0; i < lines.length; i++) {
     const words = lines[i].trim().split(/\s+/u).filter(Boolean);
-    let text = "";
     const ending = phrases[i]?.ending || ".";
-    const push = (mark) => {
-      if (text) {
-        chunks.push({ text: text + mark, kind: mark === "?" ? "question" : mark === "!" ? "exclamation" : "normal" });
-        text = "";
-      }
-    };
+    const groups = [];
+    let group = [];
     for (const word of words) {
-      if (text && (text + " " + word).length > maxLength) push(",");
-      text = text ? text + " " + word : word;
+      if (group.length && (group.join(" ") + " " + word).length > maxLength) {
+        groups.push(group);
+        group = [];
+      }
+      group.push(word);
     }
-    push(ending);
+    if (group.length) groups.push(group);
+    const original = (phrases[i]?.words || "").split(/\s+/u).filter(Boolean);
+    let used = 0, spoken = 0;
+    groups.forEach((g, n) => {
+      const last = n === groups.length - 1, mark = last ? ending : ",";
+      spoken += g.length;
+      const until = last ? original.length : Math.round(original.length * spoken / words.length);
+      let caption = original.slice(used, until).join(" ");
+      used = until;
+      if (caption && n === 0) caption = (phrases[i]?.opening ?? (ending === "?" ? "\xBF" : ending === "!" ? "\xA1" : "")) + caption;
+      if (caption && last) caption += ending;
+      chunks.push({ text: g.join(" ") + mark, caption, kind: mark === "?" ? "question" : mark === "!" ? "exclamation" : "normal" });
+    });
   }
   return chunks;
 }
 function applyExpression(samples, kind = "normal", style = "cheerful") {
-  if (samples.length < 2) return samples;
-  let first = 0, last = samples.length - 1, peak = 0;
+  let peak = 0;
   for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
-  while (first < last && Math.abs(samples[first]) < 0.012) first++;
-  while (last > first && Math.abs(samples[last]) < 0.012) last--;
-  if (last - first < 100) return samples;
-  const cheerful = style === "cheerful";
-  const smooth = (x) => {
-    x = Math.max(0, Math.min(1, x));
-    return x * x * (3 - 2 * x);
-  };
   const emphatic = kind === "exclamation";
-  const gain = Math.min(emphatic ? cheerful ? 1.28 : 1.16 : 1, peak > 0 ? (emphatic ? 0.96 : 0.82) / peak : 1);
-  const output = new Float32Array(Math.ceil(samples.length * 1.25));
-  let pos = 0, n = 0;
-  while (pos < samples.length - 1 && n < output.length) {
-    const t = Math.max(0, Math.min(1, (pos - first) / (last - first)));
-    let semitones = -0.55 * t;
-    if (cheerful) semitones += 0.65 + 1.15 * Math.sin(Math.PI * t);
-    if (kind === "question") semitones += 3.8 * smooth((t - 0.38) / 0.62);
-    if (kind === "exclamation") semitones += (cheerful ? 3.1 : 2.1) * Math.sin(Math.PI * Math.min(1, t / 0.9)) - 0.55 * t;
-    const i = Math.floor(pos), f = pos - i;
-    output[n++] = (samples[i] * (1 - f) + samples[i + 1] * f) * gain;
-    pos += Math.pow(2, semitones / 12);
-  }
-  return output.slice(0, n);
+  const gain = Math.min(emphatic ? style === "cheerful" ? 1.25 : 1.14 : 1, peak > 0 ? 0.96 / peak : 1);
+  return Float32Array.from(samples, (s) => s * gain);
 }
 
 // piper-worker.js
@@ -6049,15 +6060,7 @@ function phonemeIds(text, map) {
   return ids;
 }
 function preparePhrases(text) {
-  const parts = text.normalize("NFC").replace(/[¿¡]/gu, "").split(/([,.!?;:…]+)/u), phrases = [];
-  for (let i = 0; i < parts.length; i += 2) {
-    const words = parts[i].replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/gu, " ").trim();
-    if (!words) continue;
-    const mark = parts[i + 1] || ".";
-    const ending = mark.includes("?") ? "?" : mark.includes("!") ? "!" : /[.…]/u.test(mark) ? "." : ",";
-    phrases.push({ words, ending });
-  }
-  return phrases;
+  return prepareSpeech(text);
 }
 function softenEdges(samples, rate) {
   let first = 0, last = samples.length - 1;
@@ -6084,7 +6087,7 @@ self.onmessage = async ({ data }) => {
     });
     const lines = es.FS.readFile("generated", { encoding: "utf8" }).trim().split(/\n+/).map((s) => s.trim()).filter(Boolean);
     const phonemes = speechChunks(lines, phrases);
-    const rate = config.audio.sample_rate, parts = [];
+    const rate = config.audio.sample_rate, parts = [], cues = [];
     let length = 0;
     for (let i = 0; i < phonemes.length; i++) {
       progress("Generando narraci\xF3n " + (i + 1) + " de " + phonemes.length + "\u2026");
@@ -6100,6 +6103,7 @@ self.onmessage = async ({ data }) => {
       const output = await session.run(feeds);
       const samples2 = applyExpression(softenEdges(output[session.outputNames[0]].data, rate), phonemes[i].kind, data.delivery);
       const pause = i < phonemes.length - 1 ? Math.round(rate * { question: 0.19, exclamation: 0.17, normal: 0.12 }[phonemes[i].kind]) : 0;
+      cues.push({ text: phonemes[i].caption, start: length / rate, end: (length + samples2.length) / rate });
       parts.push({ samples: samples2, pause });
       length += samples2.length + pause;
     }
@@ -6110,7 +6114,7 @@ self.onmessage = async ({ data }) => {
       samples.set(part.samples, at2);
       at2 += part.samples.length + part.pause;
     }
-    self.postMessage({ type: "audio", samples, rate }, [samples.buffer]);
+    self.postMessage({ type: "audio", samples, rate, cues }, [samples.buffer]);
   } catch (error) {
     self.postMessage({ type: "error", text: "Piper no pudo generar la voz. Revis\xE1 la conexi\xF3n y la memoria disponible. " + (error.message || "") });
   }
