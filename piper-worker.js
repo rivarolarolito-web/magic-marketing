@@ -6021,12 +6021,124 @@ function naturalSpeechChunks(lines, phrases, maxLength = 180) {
   }
   return chunks;
 }
-function applyExpression(samples, kind = "normal", style = "cheerful") {
+var smoothStep = (x) => {
+  x = Math.max(0, Math.min(1, x));
+  return x * x * (3 - 2 * x);
+};
+function voicedPeriods(samples, rate) {
+  const stride = Math.max(1, Math.floor(rate / 8e3)), sr = rate / stride;
+  const x = Float32Array.from({ length: Math.floor(samples.length / stride) }, (_, i) => samples[i * stride]);
+  const hop = Math.round(rate * 0.012), frames = [];
+  const low = Math.floor(sr / 380), high = Math.ceil(sr / 65), width = Math.round(sr * 0.022);
+  for (let at2 = 0; at2 < samples.length; at2 += hop) {
+    const center = Math.round(at2 / stride), start = center - Math.floor((width + high) / 2);
+    let energy = 0;
+    for (let j2 = 0; j2 < width + high; j2++) {
+      const v = x[start + j2] || 0;
+      energy += v * v;
+    }
+    if (energy < 1e-3) {
+      frames.push(0);
+      continue;
+    }
+    const scores = [];
+    for (let lag = low; lag <= high; lag++) {
+      let cross = 0, a = 0, b = 0;
+      for (let j2 = 0; j2 < width; j2 += 2) {
+        const u = x[start + j2] || 0, v = x[start + j2 + lag] || 0;
+        cross += u * v;
+        a += u * u;
+        b += v * v;
+      }
+      scores.push(cross / Math.sqrt(a * b + 1e-12));
+    }
+    const best = Math.max(...scores);
+    let chosen = 0;
+    if (best > 0.65) {
+      for (let k = 1; k < scores.length - 1; k++) {
+        if (scores[k] >= best * 0.9 && scores[k] >= scores[k - 1] && scores[k] >= scores[k + 1]) {
+          chosen = low + k;
+          break;
+        }
+      }
+    }
+    frames.push(chosen ? chosen * stride : 0);
+  }
+  return { frames, hop };
+}
+function expressivePitch(samples, rate, kind, style) {
+  const { frames, hop } = voicedPeriods(samples, rate), sum = new Float32Array(samples.length), weights = new Float32Array(samples.length);
+  const out = Float32Array.from(samples);
+  const amount = style === "cheerful" ? 1 : 0.65;
+  const contour = (t) => kind === "question" ? 2.1 * amount * smoothStep((t - 0.48) / 0.46) : 1.65 * amount * Math.sin(Math.PI * Math.min(1, t / 0.95));
+  let first = 0;
+  while (first < frames.length) {
+    if (!frames[first]) {
+      first++;
+      continue;
+    }
+    let last = first;
+    while (last + 1 < frames.length && frames[last + 1]) last++;
+    const begin = Math.max(0, first * hop - hop / 2), end = Math.min(samples.length, (last + 0.5) * hop);
+    if (end - begin > rate * 0.035) {
+      let epoch = function(at2, period) {
+        const radius = Math.max(2, Math.round(period * 0.22)), mid = Math.round(at2);
+        let best = mid, value = -Infinity;
+        for (let p = Math.max(0, mid - radius); p <= Math.min(samples.length - 1, mid + radius); p++) {
+          if (samples[p] > value) {
+            value = samples[p];
+            best = p;
+          }
+        }
+        return best;
+      };
+      const periodAt = (at2) => frames[Math.max(first, Math.min(last, Math.round(at2 / hop)))] || frames[first];
+      const marks = [];
+      let mark = epoch(begin + periodAt(begin), periodAt(begin));
+      while (mark < end) {
+        marks.push(mark);
+        const period = periodAt(mark);
+        mark = epoch(mark + period, period);
+      }
+      if (marks.length > 2) {
+        let target = marks[0], nearest = 0;
+        while (target < end) {
+          while (nearest + 1 < marks.length && Math.abs(marks[nearest + 1] - target) < Math.abs(marks[nearest] - target)) nearest++;
+          const source = marks[nearest], radius = Math.round(periodAt(source));
+          for (let d = -radius; d <= radius; d++) {
+            const from = source + d, to = Math.round(target) + d;
+            if (from < 0 || from >= samples.length || to < 0 || to >= samples.length) continue;
+            const w = 0.5 + 0.5 * Math.cos(Math.PI * d / radius);
+            sum[to] += samples[from] * w;
+            weights[to] += w;
+          }
+          const shift = Math.pow(2, contour(target / samples.length) / 12);
+          target += periodAt(source) / shift;
+        }
+        const edge = rate * 0.014;
+        for (let p = Math.ceil(begin); p < end; p++) {
+          const blend = Math.min(1, (p - begin) / edge, (end - p) / edge) * Math.min(1, weights[p] * 2);
+          if (weights[p] > 0.01 && blend > 0) out[p] = samples[p] * (1 - blend) + sum[p] / weights[p] * blend;
+        }
+      }
+    }
+    first = last + 1;
+  }
+  return out;
+}
+function applyExpression(samples, kind = "normal", style = "cheerful", rate = 22050) {
+  if (kind === "normal" || samples.length < rate * 0.06) return Float32Array.from(samples);
+  const out = expressivePitch(samples, rate, kind, style);
   let peak = 0;
-  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
-  const emphatic = kind === "exclamation";
-  const gain = Math.min(emphatic ? style === "cheerful" ? 1.25 : 1.14 : 1, peak > 0 ? 0.96 / peak : 1);
-  return Float32Array.from(samples, (s) => s * gain);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / out.length;
+    const emphasis = kind === "exclamation" ? (style === "cheerful" ? 0.24 : 0.14) * Math.sin(Math.PI * t) : 0.07 * smoothStep((t - 0.5) / 0.4);
+    out[i] *= 1 + emphasis;
+    peak = Math.max(peak, Math.abs(out[i]));
+  }
+  const gain = peak > 0.96 ? 0.96 / peak : 1;
+  if (gain < 1) for (let i = 0; i < out.length; i++) out[i] *= gain;
+  return out;
 }
 
 // piper-worker.js
@@ -6128,7 +6240,7 @@ self.onmessage = async ({ data }) => {
       };
       if (config.num_speakers > 1) feeds.sid = new W("int64", BigInt64Array.of(0n), [1]);
       const output = await session.run(feeds);
-      const samples2 = applyExpression(softenEdges(output[session.outputNames[0]].data, rate), phonemes[i].kind, data.delivery);
+      const samples2 = applyExpression(softenEdges(output[session.outputNames[0]].data, rate), phonemes[i].kind, data.delivery, rate);
       const pause = i < phonemes.length - 1 ? Math.round(rate * { question: 0.19, exclamation: 0.17, normal: 0.12 }[phonemes[i].kind]) : 0;
       cues.push({ text: phonemes[i].caption, start: length / rate, end: (length + samples2.length) / rate });
       parts.push({ samples: samples2, pause });
