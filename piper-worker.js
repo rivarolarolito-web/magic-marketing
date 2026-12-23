@@ -5964,6 +5964,21 @@ function prepareSpeech(text) {
   if (words.trim()) flush(".");
   return phrases;
 }
+function pronunciationWords(words) {
+  return words.replace(/\bled\b/giu, "led");
+}
+function clarifySpanishPhonemes(lines, phrases) {
+  return lines.map((line, i) => {
+    const spoken = line.trim().split(/\s+/u);
+    const written = (phrases[i]?.words || "").split(/\s+/u);
+    if (spoken.length !== written.length) return line;
+    return spoken.map((phoneme, j2) => {
+      const rs = written[j2].match(/rr|r/giu) || [];
+      let n = 0;
+      return phoneme.replace(/[rɾ]/gu, (sound) => rs[n++]?.toLowerCase() === "rr" ? "rr" : sound);
+    }).join(" ");
+  });
+}
 function speechChunks(lines, phrases, maxLength = 180) {
   const chunks = [];
   for (let i = 0; i < lines.length; i++) {
@@ -5991,6 +6006,18 @@ function speechChunks(lines, phrases, maxLength = 180) {
       if (caption && last) caption += ending;
       chunks.push({ text: g.join(" ") + mark, caption, kind: mark === "?" ? "question" : mark === "!" ? "exclamation" : "normal" });
     });
+  }
+  return chunks;
+}
+function naturalSpeechChunks(lines, phrases, maxLength = 180) {
+  const chunks = [];
+  for (const part of speechChunks(lines, phrases, maxLength)) {
+    const prev = chunks[chunks.length - 1];
+    if (prev && prev.text.endsWith(",") && (prev.text + " " + part.text).length <= maxLength) {
+      prev.text += " " + part.text;
+      prev.caption += " " + part.caption;
+      prev.kind = part.kind;
+    } else chunks.push({ ...part });
   }
   return chunks;
 }
@@ -6083,10 +6110,10 @@ self.onmessage = async ({ data }) => {
     const { config, session } = await load(data.piperVoice);
     const es = await espeak_ng_default({
       locateFile: (name) => new URL("./vendor/" + name, self.location.href).href,
-      arguments: ["--phonout", "generated", '--sep=""', "-q", "-b", "1", "--ipa=2", "-v", config.espeak.voice, phrases.map((p) => p.words).join(", ")]
+      arguments: ["--phonout", "generated", '--sep=""', "-q", "-b", "1", "--ipa=2", "-v", config.espeak.voice, phrases.map((p) => pronunciationWords(p.words)).join(", ")]
     });
     const lines = es.FS.readFile("generated", { encoding: "utf8" }).trim().split(/\n+/).map((s) => s.trim()).filter(Boolean);
-    const phonemes = speechChunks(lines, phrases);
+    const phonemes = naturalSpeechChunks(clarifySpanishPhonemes(lines, phrases), phrases);
     const rate = config.audio.sample_rate, parts = [], cues = [];
     let length = 0;
     for (let i = 0; i < phonemes.length; i++) {
@@ -6097,7 +6124,7 @@ self.onmessage = async ({ data }) => {
       const feeds = {
         input: new W("int64", BigInt64Array.from(ids, BigInt), [1, ids.length]),
         input_lengths: new W("int64", BigInt64Array.of(BigInt(ids.length)), [1]),
-        scales: new W("float32", Float32Array.of(infer.noise_scale, infer.length_scale * ({ slow: 1.08, fast: 0.93 }[data.pace] || 1) * (data.delivery === "cheerful" ? 0.98 : 1), infer.noise_w), [3])
+        scales: new W("float32", Float32Array.of(infer.noise_scale, infer.length_scale * ({ slow: 1.08, fast: 0.93 }[data.pace] || 1) * (data.delivery === "cheerful" ? 0.96 : 1), infer.noise_w * (data.delivery === "cheerful" ? 1.05 : 1)), [3])
       };
       if (config.num_speakers > 1) feeds.sid = new W("int64", BigInt64Array.of(0n), [1]);
       const output = await session.run(feeds);

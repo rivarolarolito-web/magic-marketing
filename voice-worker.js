@@ -70837,6 +70837,21 @@ function prepareSpeech(text) {
   if (words.trim()) flush(".");
   return phrases;
 }
+function pronunciationWords(words) {
+  return words.replace(/\bled\b/giu, "led");
+}
+function clarifySpanishPhonemes(lines, phrases) {
+  return lines.map((line, i3) => {
+    const spoken = line.trim().split(/\s+/u);
+    const written = (phrases[i3]?.words || "").split(/\s+/u);
+    if (spoken.length !== written.length) return line;
+    return spoken.map((phoneme, j2) => {
+      const rs2 = written[j2].match(/rr|r/giu) || [];
+      let n2 = 0;
+      return phoneme.replace(/[rɾ]/gu, (sound) => rs2[n2++]?.toLowerCase() === "rr" ? "rr" : sound);
+    }).join(" ");
+  });
+}
 function speechChunks(lines, phrases, maxLength = 180) {
   const chunks = [];
   for (let i3 = 0; i3 < lines.length; i3++) {
@@ -70864,6 +70879,18 @@ function speechChunks(lines, phrases, maxLength = 180) {
       if (caption && last) caption += ending;
       chunks.push({ text: g3.join(" ") + mark, caption, kind: mark === "?" ? "question" : mark === "!" ? "exclamation" : "normal" });
     });
+  }
+  return chunks;
+}
+function naturalSpeechChunks(lines, phrases, maxLength = 180) {
+  const chunks = [];
+  for (const part of speechChunks(lines, phrases, maxLength)) {
+    const prev = chunks[chunks.length - 1];
+    if (prev && prev.text.endsWith(",") && (prev.text + " " + part.text).length <= maxLength) {
+      prev.text += " " + part.text;
+      prev.caption += " " + part.caption;
+      prev.kind = part.kind;
+    } else chunks.push({ ...part });
   }
   return chunks;
 }
@@ -70904,12 +70931,12 @@ self.onmessage = async ({ data }) => {
     const es2 = await espeak_ng_default({
       locateFile: (name) => new URL("./vendor/" + name, self.location.href).href,
       // eSpeak expects the short -b option and its value as separate arguments.
-      arguments: ["--phonout", "generated", '--sep=""', "-q", "-b", "1", "--ipa=3", "-v", "es", phrases.map((p3) => p3.words).join(", ")]
+      arguments: ["--phonout", "generated", '--sep=""', "-q", "-b", "1", "--ipa=3", "-v", "es", phrases.map((p3) => pronunciationWords(p3.words)).join(", ")]
     });
     const phonemes = es2.FS.readFile("generated", { encoding: "utf8" }).trim();
     if (!phonemes) throw Error("No se pudo pronunciar el texto.");
     const lines = phonemes.split(/\n+/).map((p3) => p3.replace(/[^\p{L}\p{M}\sˈˌːˑ]/gu, " ").replace(/\s+/gu, " ").trim()).filter(Boolean);
-    const chunks = speechChunks(lines, phrases, 200);
+    const chunks = naturalSpeechChunks(clarifySpanishPhonemes(lines, phrases), phrases, 200);
     if (!chunks.length) throw Error("No se pudo pronunciar el guion.");
     const parts = [], cues = [];
     let length = 0, rate = 24e3;
